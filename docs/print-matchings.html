@@ -1926,13 +1926,23 @@ function smartClassify(pixel,colours){
  candidates.sort((a,b)=>a.score-b.score);
  return candidates.length&&(!candidates[1]||candidates[1].score-candidates[0].score>=6)?candidates[0].i:-1;
 }
+function smartControlledTone(pixel,ink,target){
+ if(pixel===ink)return target;if(ink===target)return pixel;
+ const q=tone(ink),p=tone(pixel),diff=p.y-q.y;
+ const neutral=q.c<30&&q.y>205;
+ const delta=neutral&&Math.abs(diff)<18?diff*.12:diff*.55;
+ let out=0;for(const shift of [16,8,0])out=out*256+Math.max(0,Math.min(255,Math.round((target>>shift&255)+delta)));
+ return out;
+}
 function smartTint(pixel,ink,target,role,from,to){
- if(smartGroups[role].mode==='solid'||pixel===ink||!from||!to)return smartGroups[role].mode==='solid'?target:rangeTint(pixel,ink,target);
- if(!smartGroups[role].auto||smartGroups[role].plus.length||smartGroups[role].minus.length)return rangeTint(pixel,ink,target);
- let sum=0,r=0,g=0,b=0;
+ const group=smartGroups[role];if(group.mode==='solid')return target;
+ if(!group.auto||group.plus.length||group.minus.length||!from||!to)return smartControlledTone(pixel,ink,target);
+ let sum=0,r=0,g=0,b=0;const p=tone(pixel);
  for(let i=0;i<from.length;i++){if(from[i]==null||smartGroups[i]?.mode!=='range'||!smartGroups[i].auto||smartGroups[i].plus.length||smartGroups[i].minus.length)continue;
- const d=distance(pixel,from[i]);if(d===0)return to[i]??from[i];const w=1/Math.pow(Math.max(1,d),4),v=rangeTint(pixel,from[i],to[i]??from[i]);sum+=w;r+=w*(v>>16);g+=w*(v>>8&255);b+=w*(v&255)}
- return sum?Math.round(r/sum)*65536+Math.round(g/sum)*256+Math.round(b/sum):rangeTint(pixel,ink,target);
+ const q=tone(from[i]),dh=Math.abs(p.h-q.h),h=Math.min(dh,360-dh);
+ const d=Math.hypot((p.y-q.y)*.7,(p.c-q.c)*1.1,h*Math.min(p.c,q.c)/65);
+ const w=1/Math.pow(8+d,4),v=smartControlledTone(pixel,from[i],to[i]??from[i]);sum+=w;r+=w*(v>>16);g+=w*(v>>8&255);b+=w*(v&255)}
+ return sum?Math.round(r/sum)*65536+Math.round(g/sum)*256+Math.round(b/sum):smartControlledTone(pixel,ink,target);
 }
 // Recover only RGB mixtures that closely fit two selected inks, leaving ambiguous details unchanged.
 function smartEdgeMix(pixel,colours){
