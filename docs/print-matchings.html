@@ -421,6 +421,7 @@ function refreshEditor(){
   });
 }
 function animateBoard(){
+  if(el('smartStudio').checked)return;
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
     el('results').animate([{opacity:.65},{opacity:1}],{duration:240});
   }
@@ -887,13 +888,14 @@ function render(){
     const values=targets.map((c,i)=>full&&(el('lock'+i).checked||sources[i]==null)?null:parseInt(c.slice(1),16));
     const ramp=full&&family==='Mono'&&!smartRangeActive()?monoRamp(parseInt(targets[0].slice(1),16)):null;
     const img=new ImageData(new Uint8ClampedArray(original.data),source.width,source.height);
+    const previewCache=new Map(),smartPreview=smartRangeActive();
     for(let i=0;i<map.length;i++){
       if(hits){if(hits[i])tintComposite(img.data,i*4,hits[i],tint(hits[i].colour,sourceInk,values[0]));continue}
       const role=map[i]-1,target=values[role];
       const edge=edgeMixes.get(i);if(edge){const v=smartOutput(key(original.data,i*4),sources,values,edge);img.data[i*4]=v>>16;img.data[i*4+1]=v>>8&255;img.data[i*4+2]=v&255;continue}
       if(target==null&&!(ramp&&role<0&&original.data[i*4+3]))continue;
       const pixel=key(original.data,i*4);
-      const colour=role<0?monoShade(pixel,ramp):smartRangeActive()?smartTint(pixel,sources[role],target,role,sources,values):tint(pixel,full?sources[role]:sourceInk,target);
+      let colour;if(smartPreview&&role>=0){const ck=pixel*32+role;if(previewCache.has(ck))colour=previewCache.get(ck);else{colour=smartTint(pixel,sources[role],target,role,sources,values);if(previewCache.size<262144)previewCache.set(ck,colour)}}else colour=role<0?monoShade(pixel,ramp):tint(pixel,full?sources[role]:sourceInk,target);
       img.data[i*4]=colour>>16;img.data[i*4+1]=(colour>>8)&255;img.data[i*4+2]=colour&255;
     }
     const {canvas,code}=cards[j];canvas.width=source.width;canvas.height=source.height;
