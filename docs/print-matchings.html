@@ -753,7 +753,15 @@ function showManualLayers(){
     label.append(check,document.createTextNode(' '+(layer.name||'Layer '+(index+1))+(layer.hidden?' · hidden':'')));
     const select=document.createElement('select');select.setAttribute('aria-label','Role for '+(layer.name||index));select.replaceChildren(...manualRoles.map(role=>new Option(role)));select.value=state.role;select.onchange=()=>{state.role=select.value;render()};
     const ink=document.createElement('input');ink.type='color';ink.value=hex(state.ink);ink.title='Original reference ink';ink.onchange=()=>{state.ink=parseInt(ink.value.slice(1),16);render()};
-    row.append(label,select,ink);rows.append(row);
+    const reference=document.createElement('label');reference.textContent='Original reference colour (pixel selection) ';reference.append(ink);
+    const targetLabel=document.createElement('label'),target=document.createElement('input');
+    const matching=Number(el('editIndex').value),slot=manualSelected().findIndex(p=>p.index===index);
+    targetLabel.textContent='M'+(matching+1)+' target colour (matching) ';
+    target.type='color';target.value=slot>=0?manualTargets(matching)[slot]:hex(state.ink);
+    target.disabled=slot<0;
+    target.onchange=()=>{if(slot<0)return;const key=editKey(matching),values=(edits.get(key)||[]).slice();values[slot]=target.value.toUpperCase();edits.set(key,values);render();animateBoard()};
+    targetLabel.append(target);
+    row.append(label,select,targetLabel,reference);rows.append(row);
   }
 }
 el('manualLayerMode').onchange=()=>{if(manualActive()){el('method').value='full';armRolePicker(false);el('exportMode').value='original'}render()};
@@ -2052,7 +2060,7 @@ startWorkspace();
 /* Exact HEX entry alongside native colour pickers. */
 (function(){
  function syncHex(){
-  document.querySelectorAll('input[type="color"]').forEach(picker=>{
+  document.querySelectorAll('input[type="color"]:not(:disabled)').forEach(picker=>{
    let field=picker.nextElementSibling;
    if(!field||!field.classList.contains('exactHex')){
     field=document.createElement('input');field.type='text';field.className='exactHex';field.maxLength=7;field.placeholder='#0055FF';field.setAttribute('aria-label','Exact HEX colour code');field.autocomplete='off';field.spellcheck=false;field.style.cssText='width:100px;max-width:100%;margin:4px 6px;font-family:monospace;font-size:16px';
