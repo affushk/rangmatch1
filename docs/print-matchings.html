@@ -1190,11 +1190,14 @@ el('make').onclick=async()=>{
  const tiles=el('labTiles');tiles.replaceChildren(...Array.from({length:16},(_,i)=>{const tile=document.createElement('span');tile.style.setProperty('--tile',palettes[el('mood').value]?.[i]||'#26c6b7');return tile}));overlay.hidden=false;overlay.classList.remove('labColored');
  const progress=(value,message)=>{el('matchingPercent').textContent=value+'%';el('matchingBar').value=value;el('matchingStage').textContent=message;overlay.classList.toggle('labColored',value>=90);[...tiles.children].forEach((tile,i)=>tile.classList.toggle('ready',i<Math.floor(value/100*16)))};
  const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ const glide=(from,to,duration,message)=>new Promise(resolve=>{const start=performance.now();function tick(now){const t=Math.min(1,(now-start)/duration),ease=t*t*(3-2*t);progress(Math.round(from+(to-from)*ease),message);if(t<1)requestAnimationFrame(tick);else resolve()}requestAnimationFrame(tick)});
  try{
-  progress(0,'Preparing colourways...');await frame();progress(10,'Checking colour selections...');await frame();
-  progress(20,'Painting textile motifs...');await frame();render();
-  progress(90,'Colourways rendered · preparing previews...');await frame();animateBoard();
-  progress(100,'All 16 colourways ready ✓');await new Promise(resolve=>setTimeout(resolve,300));
+  progress(0,'Preparing colourways...');await frame();
+  // Render actual colourways first, then give the visual story time to be seen.
+  progress(5,'Checking colour selections...');await frame();render();animateBoard();
+  await glide(5,90,4200,'Painting 16 textile colourways...');
+  await glide(90,100,800,'Finalising matching previews...');
+  progress(100,'All 16 colourways ready ✓');await new Promise(resolve=>setTimeout(resolve,350));
   if(window.matchMedia('(max-width:700px)').matches)setTools(false);
   requestAnimationFrame(()=>el('results').scrollIntoView({block:'start',behavior:'smooth'}));
  }catch(error){progress(0,'Matching failed: '+error.message);await new Promise(resolve=>setTimeout(resolve,1800));throw error}
