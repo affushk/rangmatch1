@@ -2194,7 +2194,10 @@ function renderSmartPanel(map,full,edgeMixes=new Map()){
 el('smartRange').onchange=()=>{smartPickMode='replace';syncPicks();render()};
 el('smartMaskShow').onchange=el('smartMaskGroup').onchange=el('smartEdge').onchange=render;
 
-startWorkspace();
+// Report preview failures on-screen instead of leaving a silent black canvas.
+window.addEventListener('error',event=>{const status=el('status');if(status)status.textContent='Preview error: '+(event.message||'Unknown error')+' — please send this message for diagnosis.'});
+window.addEventListener('unhandledrejection',event=>{const status=el('status');if(status)status.textContent='Preview error: '+(event.reason?.message||String(event.reason))+' — please send this message for diagnosis.'});
+startWorkspace().catch(error=>{el('status').textContent='Preview startup error: '+error.message;console.error('ALTAF preview startup',error)});
 
 /* Exact HEX entry alongside native colour pickers. */
 (function(){
