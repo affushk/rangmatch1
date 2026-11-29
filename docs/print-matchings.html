@@ -1001,7 +1001,7 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
     const clipping=block[take(1)],hidden=Boolean(block[take(1)]&2);take(1);
     const end=pos+4+long();
     if(end>limit)fail();
-    const maskBytes=long();if(maskBytes>0&&maskBytes<18&&!namesOnly)throw Error('Invalid Photoshop layer mask metadata at byte '+pos);take(maskBytes);
+    const maskBytes=long();if(maskBytes>0&&maskBytes<18&&!namesOnly)throw Error('Invalid Photoshop layer mask metadata at byte '+pos);const maskStart=pos;take(maskBytes);let maskMatchesLayer=true;if(maskBytes>=18){const mt=view.getInt32(maskStart,le),ml=view.getInt32(maskStart+4,le),mb=view.getInt32(maskStart+8,le),mr=view.getInt32(maskStart+12,le);maskMatchesLayer=mt===top&&ml===left&&mb===top+height&&mr===left+width;}
     const ranges=long();take(ranges);
     const nameSize=block[take(1)];let name=str(nameSize),section=0;take((4-(nameSize+1)%4)%4);
     while(pos<end){
@@ -1019,7 +1019,7 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
       if((key==='lsct'||key==='lsdk')&&n>=4)section=view.getUint32(start,le);
     }
     if(pos!==end)fail();
-    if(section!==3)layers.push({size,width,height,left,top,hidden,clipping,name,section,blend,opacity,fillOpacity,channels,planes:[]});
+    if(section!==3)layers.push({size,width,height,left,top,hidden,clipping,maskMatchesLayer,name,section,blend,opacity,fillOpacity,channels,planes:[]});
   }
   if(namesOnly){
     const dataEnd=pos+layers.reduce((n,l)=>n+l.channels.reduce((s,c)=>s+c.length,0),0);
@@ -1035,9 +1035,8 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
       ids.add(c.id);
       c.compression=word();c.start=take(c.length-2);
       if(c.id===-2||c.id===-3){
-        // Mask pixels can use a different rectangle from the colour layer.
-        // Only same-size raw masks are safe for the current channel-preserving exporter.
-        if(c.compression!==0||c.length!==layer.size*(depth/8)+2)throw Error('Mask channel '+c.id+' in '+layer.name+' uses separate dimensions or compression; original TIFF remains unchanged.');
+        // The exporter decodes channels using the layer rectangle; reject differently sized masks.
+        if(!layer.maskMatchesLayer)throw Error('Mask channel '+c.id+' in '+layer.name+' has a different rectangle; original TIFF remains unchanged.');
       }
       if(c.compression===0){
         if(c.length!==layer.size*(depth/8)+2)throw Error('Raw channel length mismatch in '+layer.name+' channel '+c.id+': '+c.length+' expected '+(layer.size*(depth/8)+2));
