@@ -1003,12 +1003,13 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
     if(end>limit)fail();
     const maskBytes=long();if(maskBytes>0&&maskBytes<18&&!namesOnly)throw Error('Invalid Photoshop layer mask metadata at byte '+pos);const maskStart=pos;take(maskBytes);let maskMatchesLayer=true;if(maskBytes>=18){const mt=view.getInt32(maskStart,le),ml=view.getInt32(maskStart+4,le),mb=view.getInt32(maskStart+8,le),mr=view.getInt32(maskStart+12,le);maskMatchesLayer=mt===top&&ml===left&&mb===top+height&&mr===left+width;}
     const ranges=long();take(ranges);
-    const nameSize=block[take(1)];let name=str(nameSize),section=0;take((4-(nameSize+1)%4)%4);
+    const nameSize=block[take(1)];let name=str(nameSize),section=0,adjustmentType='';take((4-(nameSize+1)%4)%4);
     while(pos<end){
       if(str(4)!==sig)fail();
       const rawKey=str(4),key=le?rawKey.split('').reverse().join(''):rawKey;
       if(!namesOnly&&!['luni','lnsr','lyid','clbl','infx','knko','lspf','lclr','shmd','fxrp','iOpa','lmgm','vmgm','tsly','lspf','lyvr','lnsr','sn2P','lclr','brst','fxrp','levl','brit','curv','hue2','hue ','blnc','selc','grdm','phfl','expA','vibA','mixr','clrL','post','thrs','nvrt','solidColorLayer','SoCo','GdFl','PtFl','TySh','lsct','lsdk'].includes(key))throw Error('Unsupported Photoshop layer metadata: '+key+' at byte '+pos);
       const n=long(),start=take(n+(n%2));
+      if(['levl','brit','curv','hue2','hue ','blnc','selc','grdm','phfl','expA','vibA','mixr','clrL','post','thrs','nvrt','SoCo','GdFl','PtFl'].includes(key))adjustmentType=key;
       if(key==='iOpa'&&n>=1)fillOpacity=block[start];
       if(key==='luni'&&n>=4){
         const chars=view.getUint32(start,le);
@@ -1019,7 +1020,7 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
       if((key==='lsct'||key==='lsdk')&&n>=4)section=view.getUint32(start,le);
     }
     if(pos!==end)fail();
-    if(section!==3)layers.push({size,width,height,left,top,hidden,clipping,maskMatchesLayer,name,section,blend,opacity,fillOpacity,channels,planes:[]});
+    if(section!==3)layers.push({size,width,height,left,top,hidden,clipping,maskMatchesLayer,adjustmentType,name,section,blend,opacity,fillOpacity,channels,planes:[]});
   }
   if(namesOnly){
     const dataEnd=pos+layers.reduce((n,l)=>n+l.channels.reduce((s,c)=>s+c.length,0),0);
@@ -1029,6 +1030,7 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
   }
   const headerEnd=pos;
   for(const layer of layers){
+    if(layer.adjustmentType)throw Error('Photoshop adjustment/fill layer '+layer.name+' ('+layer.adjustmentType+') cannot be safely recoloured yet; original TIFF is unchanged.');
     const ids=new Set();
     for(const c of layer.channels){
       if(c.length<2||c.id< -3||c.id>2||ids.has(c.id))throw Error('Unsupported TIFF layer channel: '+c.id+' in '+layer.name+'; original TIFF remains unchanged.');
