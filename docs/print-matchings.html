@@ -2057,8 +2057,9 @@ startWorkspace();
    if(!field||!field.classList.contains('exactHex')){
     field=document.createElement('input');field.type='text';field.className='exactHex';field.maxLength=7;field.placeholder='#0055FF';field.setAttribute('aria-label','Exact HEX colour code');field.autocomplete='off';field.spellcheck=false;field.style.cssText='width:100px;max-width:100%;margin:4px 6px;font-family:monospace;font-size:16px';
     picker.after(field);
-    const apply=()=>{const v=field.value.trim().replace(/^#/,'');if(!/^[0-9a-f]{6}$/i.test(v)){field.setCustomValidity('Enter six HEX digits');field.reportValidity();return}field.setCustomValidity('');const next='#'+v.toLowerCase();if(picker.value!==next){picker.value=next;picker.dispatchEvent(new Event('change',{bubbles:true}));}field.value=next.toUpperCase()};
-    field.addEventListener('input',()=>field.setCustomValidity(''));field.addEventListener('change',apply);field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();apply();field.blur()}});
+    const apply=()=>{const v=field.value.trim().replace(/^#/,'');if(!/^[0-9a-f]{6}$/i.test(v)){field.setCustomValidity('Enter six HEX digits');field.reportValidity();return}field.setCustomValidity('');const next='#'+v.toLowerCase();if(picker.value!==next){picker.value=next;picker.dispatchEvent(new Event('input',{bubbles:true}));picker.dispatchEvent(new Event('change',{bubbles:true}));}field.value=next.toUpperCase()};
+    const btn=document.createElement('button');btn.type='button';btn.textContent='Apply HEX';btn.style.cssText='margin:4px;min-height:36px';field.after(btn);btn.addEventListener('pointerdown',e=>e.preventDefault());btn.addEventListener('click',apply);
+    field.addEventListener('input',()=>{field.setCustomValidity('');if(/^#?[0-9a-f]{6}$/i.test(field.value.trim()))apply()});field.addEventListener('paste',e=>{const v=e.clipboardData?.getData('text')?.trim();if(v&&/^#?[0-9a-f]{6}$/i.test(v)){e.preventDefault();field.value=v;apply()}});field.addEventListener('change',apply);field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();apply();field.blur()}});
     picker.addEventListener('input',()=>{field.value=picker.value.toUpperCase()});picker.addEventListener('change',()=>{field.value=picker.value.toUpperCase()});
    }
    if(document.activeElement!==field)field.value=picker.value.toUpperCase();
