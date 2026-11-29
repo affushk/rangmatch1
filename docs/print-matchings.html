@@ -1031,9 +1031,14 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
   for(const layer of layers){
     const ids=new Set();
     for(const c of layer.channels){
-      if(c.length<2||c.id< -1||c.id>2||ids.has(c.id))throw Error('Unsupported TIFF layer channel (including pixel mask channel): '+c.id+' in '+layer.name+'; original TIFF remains unchanged.');
+      if(c.length<2||c.id< -3||c.id>2||ids.has(c.id))throw Error('Unsupported TIFF layer channel: '+c.id+' in '+layer.name+'; original TIFF remains unchanged.');
       ids.add(c.id);
       c.compression=word();c.start=take(c.length-2);
+      if(c.id===-2||c.id===-3){
+        // Mask pixels can use a different rectangle from the colour layer.
+        // Only same-size raw masks are safe for the current channel-preserving exporter.
+        if(c.compression!==0||c.length!==layer.size*(depth/8)+2)throw Error('Mask channel '+c.id+' in '+layer.name+' uses separate dimensions or compression; original TIFF remains unchanged.');
+      }
       if(c.compression===0){
         if(c.length!==layer.size*(depth/8)+2)throw Error('Raw channel length mismatch in '+layer.name+' channel '+c.id+': '+c.length+' expected '+(layer.size*(depth/8)+2));
         layer.planes[c.id]=item.start+c.start;
