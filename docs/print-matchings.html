@@ -1497,15 +1497,23 @@ try{
 function savePresentation(all){let selected=all?cards.slice():cards.filter(c=>c.check.checked);if(!selected.length){el('status').textContent='Select at least one matching.';el('sheet').textContent='Select a matching first';return}el('sheet').textContent='Save checked matchings as presentation JPG';let s=document.createElement('canvas');drawBoard(s,selected,selected.length>8?4:Math.min(2,selected.length));s.toBlob(blob=>{if(!blob)return;let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(el('design').value.trim()||'Rang-Studio')+'-matchings.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)},'image/jpeg',.93)}
 el('sheet').onclick=()=>savePresentation(false);el('sheetAll').onclick=()=>savePresentation(true);
 function rasterTiffParts(img){
+ const icc=Uint8Array.from(atob('AAACTGxjbXMEQAAAbW50clJHQiBYWVogB+oACwAdAAAAMQA3YWNzcEFQUEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1sY21zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALZGVzYwAAAQgAAAA2Y3BydAAAAUAAAABMd3RwdAAAAYwAAAAUY2hhZAAAAaAAAAAsclhZWgAAAcwAAAAUYlhZWgAAAeAAAAAUZ1hZWgAAAfQAAAAUclRSQwAAAggAAAAgZ1RSQwAAAggAAAAgYlRSQwAAAggAAAAgY2hybQAAAigAAAAkbWx1YwAAAAAAAAABAAAADGVuVVMAAAAaAAAAHABzAFIARwBCACAAYgB1AGkAbAB0AC0AaQBuAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADAAAAAcAE4AbwAgAGMAbwBwAHkAcgBpAGcAaAB0ACwAIAB1AHMAZQAgAGYAcgBlAGUAbAB5WFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDEIAAAXe///zJQAAB5MAAP2Q///7of///aIAAAPcAADAblhZWiAAAAAAAABvoAAAOPUAAAOQWFlaIAAAAAAAACSfAAAPhAAAtsNYWVogAAAAAAAAYpcAALeHAAAY2XBhcmEAAAAAAAMAAAACZmYAAPKnAAANWQAAE9AAAApbY2hybQAAAAAAAwAAAACj1wAAVHsAAEzNAACZmgAAJmYAAA9c'),c=>c.charCodeAt(0));
  const {width:w,height:h,data}=img;let alpha=false;for(let i=3;i<data.length;i+=4)if(data[i]!==255){alpha=true;break}const samples=alpha?4:3;
  const tags=[[256,4,1,w],[257,4,1,h],[258,3,samples,0],[259,3,1,1],[262,3,1,2],[273,4,1,0],[277,3,1,samples],[278,4,1,h],[279,4,1,w*h*samples],[284,3,1,1]];
- if(alpha)tags.push([338,3,1,2]);tags.push([282,5,1,0],[283,5,1,0],[296,3,1,2]);tags.sort((a,b)=>a[0]-b[0]);const bits=8+2+tags.length*12+4,res=bits+samples*2,offset=res+16;
+ if(alpha)tags.push([338,3,1,2]);tags.push([282,5,1,0],[283,5,1,0],[296,3,1,2],[34675,7,icc.length,0]);tags.sort((a,b)=>a[0]-b[0]);const bits=8+2+tags.length*12+4,res=bits+samples*2,profile=res+16,offset=profile+icc.length;
  if(offset+w*h*samples>=2**32)throw Error('Classic TIFF size limit');
  const head=new Uint8Array(offset),v=new DataView(head.buffer);v.setUint16(0,0x4949,true);v.setUint16(2,42,true);v.setUint32(4,8,true);v.setUint16(8,tags.length,true);
- tags.forEach(([tag,type,n,value],i)=>{const p=10+12*i;v.setUint16(p,tag,true);v.setUint16(p+2,type,true);v.setUint32(p+4,n,true);v.setUint32(p+8,tag===258?bits:tag===273?offset:tag===282?res:tag===283?res+8:value,true)});
+ tags.forEach(([tag,type,n,value],i)=>{const p=10+12*i;v.setUint16(p,tag,true);v.setUint16(p+2,type,true);v.setUint32(p+4,n,true);v.setUint32(p+8,tag===258?bits:tag===273?offset:tag===282?res:tag===283?res+8:tag===34675?profile:value,true)});
  for(let i=0;i<samples;i++)v.setUint16(bits+2*i,8,true);for(const p of [res,res+8]){v.setUint32(p,300,true);v.setUint32(p+4,1,true)}
+ head.set(icc,profile);
  const pixels=new Uint8Array(w*h*samples);for(let i=0,j=0;i<data.length;i+=4)for(let c=0;c<samples;c++)pixels[j++]=data[i+c];
  return [head,pixels];
+}
+async function png300(blob){
+ const b=new Uint8Array(await blob.arrayBuffer()),v=new DataView(b.buffer),parts=[b.subarray(0,8)];
+ const chunk=new Uint8Array(21),d=new DataView(chunk.buffer);d.setUint32(0,9);chunk.set([112,72,89,115],4);d.setUint32(8,11811);d.setUint32(12,11811);chunk[16]=1;
+ let crc=0xffffffff;for(let i=4;i<17;i++){crc^=chunk[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}d.setUint32(17,(crc^0xffffffff)>>>0);
+ for(let p=8;p+12<=b.length;){const n=v.getUint32(p),end=p+12+n;if(end>b.length)throw Error('Invalid PNG chunk');const type=String.fromCharCode(...b.subarray(p+4,p+8));if(type!=='pHYs')parts.push(b.subarray(p,end));if(type==='IHDR')parts.push(chunk);p=end;}return new Blob(parts,{type:'image/png'});
 }
 async function saveSingleRaster(format){
  const status=el('rasterStatus');try{
@@ -1517,7 +1525,7 @@ async function saveSingleRaster(format){
  const values=cards[index].inks.map((c,i)=>el('lock'+i).checked||sources[i]==null?null:parseInt(c.slice(1),16)),tol=Number(el('tolerance').value),smart=smartRangeActive(),contrast=el('mood').value==='Contrast',classify=contrast&&!smart?contrastClassifier(sources,tol,slotTolerance):null,ramp=el('mood').value==='Mono'&&!smart?monoRamp(parseInt(cards[index].inks[0].slice(1),16)):null,cache=new Map();
  const ink=Number(el('pick').value),groundTarget=parseInt(cards[index].inks[0].slice(1),16),rule=mode==='range'?buildRange():null;
  for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const k=key(d,i);if(mode!=='full'){if(rule?rule.accepts(k):Math.abs((k>>16)-(ink>>16))<=tol&&Math.abs((k>>8&255)-(ink>>8&255))<=tol&&Math.abs((k&255)-(ink&255))<=tol){const v=rule?rangeTint(k,ink,groundTarget):detailColour(k,ink,groundTarget);d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}continue}let v;if(cache.has(k))v=cache.get(k);else{const role=smart?smartClassify(k,sources):classify?classify(k):nearestInk(k,sources,tol,slotTolerance),edge=smart&&role<0?smartEdgeMix(k,sources):null,target=values[role];v=edge?smartOutput(k,sources,values,edge):target==null?(role<0&&ramp?monoShade(k,ramp):k):smart?smartTint(k,sources[role],target,role,sources,values):contrast?rangeTint(k,sources[role],target):detailColour(k,sources[role],target);if(cache.size<1048576)cache.set(k,v)}d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}
- g.putImageData(img,0,0);const blob=format==='tif'?new Blob(rasterTiffParts(img),{type:'image/tiff'}):await new Promise(resolve=>canvas.toBlob(resolve,format==='jpg'?'image/jpeg':'image/png',.98));if(!blob)throw Error('Image encoding failed');
+ g.putImageData(img,0,0);let blob=format==='tif'?new Blob(rasterTiffParts(img),{type:'image/tiff'}):await new Promise(resolve=>canvas.toBlob(resolve,format==='jpg'?'image/jpeg':'image/png',.98));if(!blob)throw Error('Image encoding failed');if(format==='png')blob=await png300(blob);
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(el('design').value.trim()||'Altaf')+'-M'+(index+1)+'.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);status.textContent='Export prepared: '+canvas.width+' × '+canvas.height+' px · M'+(index+1);
  }catch(e){status.textContent=e.message}
 }
