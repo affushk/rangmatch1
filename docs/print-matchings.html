@@ -442,7 +442,7 @@ const matchingFamilyLabels={
 };
 for(const option of [...el('mood').options]){
  if(option.value==='Deep Bright Dark'||option.value==='Jewel'){option.remove();continue;}
- if(matchingFamilyLabels[option.value])option.textContent=matchingFamilyLabels[option.value];
+ if(matchingFamilyLabels[option.value]){const familyKey=option.value;option.value=familyKey;option.textContent=matchingFamilyLabels[familyKey];}
 }
 
 // User-created textile colourways: local persistence plus portable JSON backup.
