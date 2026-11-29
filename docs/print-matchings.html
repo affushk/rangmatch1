@@ -2043,7 +2043,7 @@ async function withLoader(label,work,upload=false){
     if(run===loaderRun)el('busy').hidden=true;
   }
 }
-for(const [id,event,label] of [['upload','onchange','Reading your file…'],['make','onclick','Preparing sixteen matchings…'],['saveTiff','onclick','Preparing your TIFF…'],['sheet','onclick','Preparing your matching sheet…']]){
+for(const [id,event,label] of [['upload','onchange','Reading your file…'],['saveTiff','onclick','Preparing your TIFF…'],['sheet','onclick','Preparing your matching sheet…']]){
   const action=el(id)[event];
   el(id)[event]=e=>{
     if(id==='upload'&&!e.target.files.length)return;
@@ -2467,4 +2467,9 @@ html[data-studio-theme="premium"] #busy:not(.cinematicLoading) #percent{color:#8
 html[data-studio-theme="premium"] #busy:not(.cinematicLoading) #fileProgress::-webkit-progress-bar{background:#dce5e1}
 html[data-studio-theme="premium"] #busy:not(.cinematicLoading) #fileProgress::-webkit-progress-value{background:linear-gradient(90deg,#176b62,#b38a4e)}
 html[data-studio-theme="premium"] #busy:not(.cinematicLoading) #fileProgress::-moz-progress-bar{background:#176b62}
+
+/* Matching has its own complete animated loader; keep it above generic status. */
+#matchingProgress:not([hidden]){z-index:110!important}
+html[data-studio-theme="premium"] #matchingProgress #matchingPercent{color:#80551f!important}
+html[data-studio-theme="premium"] #matchingProgress #matchingStage{color:#505b65!important}
 </style><script>(function(){const drawer=document.getElementById('altafSidebar'),shade=document.getElementById('altafSideShade'),open=document.getElementById('altafSideOpen'),close=document.getElementById('altafSideClose');if(!drawer||!open)return;function toggle(on){drawer.classList.toggle('open',on);drawer.setAttribute('aria-hidden',String(!on));open.setAttribute('aria-expanded',String(on));shade.hidden=!on;document.body.style.overflow=on?'hidden':'';if(on)close.focus();else open.focus()}open.addEventListener('click',()=>toggle(true));close.addEventListener('click',()=>toggle(false));shade.addEventListener('click',()=>toggle(false));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawer.classList.contains('open'))toggle(false)});drawer.querySelectorAll('[data-side-cmd]').forEach(b=>b.addEventListener('click',()=>{const cmd=b.dataset.sideCmd;toggle(false);const selectors={open:'[data-cmd="open"]',preview:'[data-cmd="preview"]',layers:'[data-cmd="layers"]',match:'#mobileMatchQuick',export:'[data-cmd="export"]',help:'#guideLaunch'};if(cmd==='theme'){document.getElementById('studioTheme')?.focus();document.getElementById('themeChooser')?.scrollIntoView({behavior:'smooth',block:'center'});return}if(cmd==='custom'){document.getElementById('mobileMatchQuick')?.click();const x=document.querySelector('#customColourPanel > summary');if(x){x.closest('details').open=true;x.scrollIntoView({behavior:'smooth',block:'center'})}return}const target=document.querySelector(selectors[cmd]);target?.click()}))})();</script></html>
