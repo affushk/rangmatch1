@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Print matchings · Altaf Textile Digital Designer</title>
+<!doctype html><html lang="en" data-studio-theme="premium"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Print matchings · Altaf Textile Digital Designer</title>
 <style>@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@500&display=swap');
 
 *{box-sizing:border-box}body{margin:0;background:#18171a;color:#f7f2e9;font:16px/1.5 system-ui,sans-serif}main{max-width:1250px;margin:auto;padding:24px clamp(16px,4vw,54px) 60px}header{border-bottom:1px solid #494247;padding-bottom:20px}a{color:#f6cb9b}h1,h2{font-family:Georgia,serif;font-weight:500;margin:.4em 0}h1{font-size:clamp(32px,6vw,56px)}p{margin:.4em 0 1em;color:#d5cbd0}.layout{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:28px;margin-top:20px}aside,article,details{background:#252226;border:1px solid #51484b;border-radius:14px;padding:16px}aside{align-self:start}button,select,input{font:inherit;max-width:100%}button,select,input[type=text]{background:#383237;color:white;border:1px solid #706368;padding:8px 12px;border-radius:8px}button{cursor:pointer}button:disabled{opacity:.5}label{display:block;margin:12px 0 5px}canvas{display:block;max-width:100%}.frame{background:repeating-conic-gradient(#d5cfc7 0 25%,#ece8e1 0 50%) 0/16px 16px;display:grid;place-items:center}.frame canvas{max-height:270px;width:auto;object-fit:contain}#source{cursor:crosshair}#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.row label{margin:4px 0}article{padding:10px}details{margin:14px 0}summary{cursor:pointer}#inspect{overflow:auto;max-height:420px;background:#373238}#inspect canvas{max-width:none;image-rendering:pixelated}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #e4b583}@media(max-width:700px){.layout{grid-template-columns:1fr}.frame canvas{max-height:220px}article button{font-size:14px}}
@@ -2055,12 +2055,11 @@ for(const [id,event,label] of [['upload','onchange','Reading your file…'],['ma
 const menuBar=el('menuBar');
 const studioTheme=el('studioTheme');
 function applyStudioTheme(value){
-  const selected=['premium','classic','midnight','royal','royalblack'].includes(value)?value:'royal';
+  const selected=['premium','classic','midnight','royal','royalblack'].includes(value)?value:'premium';
   document.documentElement.dataset.studioTheme=selected;studioTheme.value=selected;
   try{localStorage.setItem('altaf-studio-theme',selected)}catch{}
 }
-let savedStudioTheme='premium';try{savedStudioTheme=localStorage.getItem('altaf-studio-theme')||'premium'}catch{}
-applyStudioTheme(savedStudioTheme);
+applyStudioTheme('premium');
 studioTheme.onchange=()=>applyStudioTheme(studioTheme.value);
 
 
@@ -2428,4 +2427,33 @@ html[data-studio-theme="premium"] h1{font-family:Inter,system-ui,sans-serif!impo
 html[data-studio-theme="premium"] :is(aside,article,details,#hero){box-shadow:0 3px 18px #2020200b}
 @media(min-width:900px){#altafSideOpen{top:18px;left:20px}}
 @media(prefers-reduced-motion:reduce){#altafSidebar,#altafSidebar button{transition:none!important}}
+
+/* Premium Light: coherent accessible surfaces, UI only */
+html[data-studio-theme="premium"]{--pl-ink:#252b32;--pl-muted:#505b65;--pl-gold:#80551f;--pl-line:#d8dfe3;--pl-teal:#176b62}
+html[data-studio-theme="premium"] :is(#customColourPanel,#smartRangePanel,#smartCoverage,#layerRows button,#manualLayerRows>div,#inspect){background:#fff!important;color:var(--pl-ink)!important;border-color:var(--pl-line)!important}
+html[data-studio-theme="premium"] #customColourPanel>summary{color:#70451d!important;font-weight:650}
+html[data-studio-theme="premium"] #studioGuide .guidePanel{background:#fff;color:var(--pl-ink);border-color:var(--pl-line);box-shadow:0 20px 65px #15232e44;max-height:calc(100dvh - 36px);overflow:auto}
+html[data-studio-theme="premium"] #studioGuide :is(.guideQuestion,.guideAnswer){background:#f0f5f6;color:#24353d;border-color:#d5e0e2}
+html[data-studio-theme="premium"] #studioGuide .guideQuestion{background:#e3efed}
+html[data-studio-theme="premium"] #studioGuide :is(.guideBotLabel,#guideCaret){color:var(--pl-teal)}
+html[data-studio-theme="premium"] #studioGuide #guideNext,html[data-studio-theme="premium"] #make{background:#176b62!important;color:#fff!important;border-color:#176b62!important}
+html[data-studio-theme="premium"] #studioGuide button:disabled{opacity:.5}
+html[data-studio-theme="premium"] #matchingProgress,html[data-studio-theme="premium"] #busy.cinematicLoading{background:radial-gradient(ellipse at 50% 40%,#eaf4f1,#fffaf1 62%,#fff)!important;color:var(--pl-ink)!important}
+html[data-studio-theme="premium"] #matchingProgress :is(.labEyebrow,.matchingTitle,.matchingPercent){color:var(--pl-gold)!important;text-shadow:none}
+html[data-studio-theme="premium"] #matchingProgress .labFooter{color:var(--pl-muted)}
+html[data-studio-theme="premium"] #matchingProgress progress::-webkit-progress-bar{background:#e2e8e5}
+html[data-studio-theme="premium"] #matchingProgress progress::-webkit-progress-value{background:linear-gradient(90deg,#176b62,#b38a4e)}
+html[data-studio-theme="premium"] #matchingProgress progress::-moz-progress-bar{background:#176b62}
+html[data-studio-theme="premium"] #busy.cinematicLoading :is(.sketchBrand,.introCaption){color:var(--pl-gold)!important}
+html[data-studio-theme="premium"] #busy.cinematicLoading .introInk path{stroke:#80551f!important}
+html[data-studio-theme="premium"] #busy.cinematicLoading .introSketch path{stroke:#466b65!important}
+html[data-studio-theme="premium"] #busy.cinematicLoading .cinematicProgress{background:#dce5e1}
+html[data-studio-theme="premium"] #busy.cinematicLoading .cinematicProgress i{background:linear-gradient(90deg,#176b62,#b38a4e)}
+html[data-studio-theme="premium"] #guideLaunch{background:#fff!important;color:#176b62!important;border-color:#b7d1ca!important}
+html[data-studio-theme="premium"] :is(input[type=range],input[type=checkbox],#roles .inkTolerance input){accent-color:#176b62}
+html[data-studio-theme="premium"] #layerRows button[aria-pressed=true]{background:#e3efed!important;color:#176b62!important}
+html[data-studio-theme="premium"] #menuBar>details[open]>div>button{background:#fff!important;color:#252b32!important;border-color:#d8dfe3!important}
+html[data-studio-theme="premium"] :is(button,select,input):focus-visible{outline:2px solid #176b62;outline-offset:2px}
+html[data-studio-theme="premium"] #busy:not([hidden]){z-index:100}
+@media(max-width:700px){html[data-studio-theme="premium"] #studioGuide .guidePanel{padding:16px}html[data-studio-theme="premium"] #studioGuide .guideChat{max-height:36dvh}html[data-studio-theme="premium"] #customColourPanel summary{line-height:1.5}}
 </style><script>(function(){const drawer=document.getElementById('altafSidebar'),shade=document.getElementById('altafSideShade'),open=document.getElementById('altafSideOpen'),close=document.getElementById('altafSideClose');if(!drawer||!open)return;function toggle(on){drawer.classList.toggle('open',on);drawer.setAttribute('aria-hidden',String(!on));open.setAttribute('aria-expanded',String(on));shade.hidden=!on;document.body.style.overflow=on?'hidden':'';if(on)close.focus();else open.focus()}open.addEventListener('click',()=>toggle(true));close.addEventListener('click',()=>toggle(false));shade.addEventListener('click',()=>toggle(false));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawer.classList.contains('open'))toggle(false)});drawer.querySelectorAll('[data-side-cmd]').forEach(b=>b.addEventListener('click',()=>{const cmd=b.dataset.sideCmd;toggle(false);const selectors={open:'[data-cmd="open"]',preview:'[data-cmd="preview"]',layers:'[data-cmd="layers"]',match:'#mobileMatchQuick',export:'[data-cmd="export"]',help:'#guideLaunch'};if(cmd==='theme'){document.getElementById('studioTheme')?.focus();document.getElementById('themeChooser')?.scrollIntoView({behavior:'smooth',block:'center'});return}if(cmd==='custom'){document.getElementById('mobileMatchQuick')?.click();const x=document.querySelector('#customColourPanel > summary');if(x){x.closest('details').open=true;x.scrollIntoView({behavior:'smooth',block:'center'})}return}const target=document.querySelector(selectors[cmd]);target?.click()}))})();</script></html>
