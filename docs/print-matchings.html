@@ -776,7 +776,7 @@ function neutralDivideInk(ink){const v=Math.max(1,Math.round(.2126*((ink>>16)&25
 function manualLayerTint(file,pick,old,target){return file.layers[pick.index].blend==='idiv'?neutralDivideInk(old):distance(old,pick.ink)>Math.max(24,Number(el('tolerance').value))?old:detailColour(old,pick.ink,target);}
 function blendChannel(mode,back,ink,a){
  const b=back/255,c=ink/255;let v=c;
- switch(mode){case 'mul ':v=b*c;break;case 'idiv':v=c===0?1:Math.min(1,b/c);break;case 'scrn':v=1-(1-b)*(1-c);break;case 'over':v=b<=.5?2*b*c:1-2*(1-b)*(1-c);break;case 'sLit':v=c<=.5?b-(1-2*c)*b*(1-b):b+(2*c-1)*((b<=.25?((16*b-12)*b+4)*b:Math.sqrt(b))-b);break;case 'dark':v=Math.min(b,c);break;case 'lite':v=Math.max(b,c);break;}
+ switch(mode){case 'mul ':v=b*c;break;case 'idiv':v=c===0?1:Math.min(1,b/c);break;case 'scrn':v=1-(1-b)*(1-c);break;case 'over':v=b<=.5?2*b*c:1-2*(1-b)*(1-c);break;case 'sLit':v=c<=.5?b-(1-2*c)*b*(1-b):b+(2*c-1)*((b<=.25?((16*b-12)*b+4)*b:Math.sqrt(b))-b);break;case 'dark':v=Math.min(b,c);break;case 'lite':v=Math.max(b,c);break;case 'hLit':v=c<=.5?2*b*c:1-2*(1-b)*(1-c);break;case 'diff':v=Math.abs(b-c);break;case 'smud':v=b+c-2*b*c;break;case 'lddg':v=Math.min(1,b+c);break;case 'lbrn':v=Math.max(0,b+c-1);break;}
  return ink*(1-a)+255*v*a;
 }
 function blendedDelta(file,x,y,recolour){
@@ -997,7 +997,7 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
     }
     if(str(4)!==sig)fail();
     const rawBlend=str(4),blend=le?rawBlend.split('').reverse().join(''):rawBlend,opacity=block[take(1)];let fillOpacity=255;
-    if(!namesOnly&&!['norm','mul ','idiv','scrn','over','sLit','dark','lite'].includes(blend))throw Error('Unsupported blend mode: '+blend+' at byte '+pos);
+    if(!namesOnly&&!['norm','mul ','idiv','scrn','over','sLit','dark','lite','hLit','diff','smud','lddg','lbrn'].includes(blend))throw Error('Unsupported blend mode: '+blend+' at byte '+pos);
     const clipping=block[take(1)],hidden=Boolean(block[take(1)]&2);take(1);if(clipping&&!namesOnly)fail();
     const end=pos+4+long();
     if(end>limit)fail();
