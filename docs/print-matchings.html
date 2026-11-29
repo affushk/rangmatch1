@@ -419,6 +419,27 @@ for(const family of ['Pakistani Matching']){
  curatedNamesV26[family]=pakistaniNamesV27.slice();
  if(![...el('mood').options].some(o=>o.value===family))el('mood').add(new Option(family));
 }
+// Customer-facing textile-print terminology; internal keys stay unchanged for safe exports.
+const matchingFamilyLabels={
+ 'Light':'Light Base / Pastel Ground',
+ 'Dark':'Dark Base / Deep Ground',
+ 'Bright':'Bright Base / Vibrant Ground',
+ 'Pakistani Matching':'Pakistani Suit Colourways',
+ 'Light Bright Market':'Light Base / Alternate Motif Placement',
+ 'Dark Rich Market':'Dark Base / Alternate Motif Placement',
+ 'Earthy':'Earthy / Natural Tones',
+ 'Pastel':'Pastel / Soft Tones',
+ 'Textile Classics':'Classic Textile Colourways',
+ 'Contrast':'High Contrast Colourways',
+ 'Sober':'Muted / Sober Tones',
+ 'Mono':'Tonal / Monochromatic',
+ 'Jewel':'Jewel Tones',
+ 'Deep Bright Dark':'Deep Bright Dark'
+};
+for(const option of [...el('mood').options]){
+ if(option.value==='Deep Bright Dark'||option.value==='Jewel'){option.remove();continue;}
+ if(matchingFamilyLabels[option.value])option.textContent=matchingFamilyLabels[option.value];
+}
 const edits=new Map();
 function editKey(index){return [el('method').value,el('mood').value,selectedLayer(),index,manualActive()?manualSelected().map(x=>x.index+':'+x.role).join(','):''].join('/')}
 function sheetLayout(w,h,count,columns){
