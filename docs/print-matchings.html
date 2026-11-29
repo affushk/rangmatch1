@@ -902,7 +902,37 @@ function monoShade(colour,ramp){
   const level=(77*(colour>>16)+150*((colour>>8)&255)+29*(colour&255)+128)>>8;
   return ramp[level];
 }
+// Textile role-aware palette prototype (local heuristics, not a trained vision model).
+function textileRole(ink,i){
+ if(i===0)return 'Ground (estimated)';
+ if(ink==null)return 'Unassigned';
+ const t=tone(ink);
+ if(t.c>=18&&t.h>=65&&t.h<=165)return 'Leaf / stem candidate';
+ if(t.c>=25&&(t.h<=25||t.h>=285))return 'Flower candidate';
+ if(t.c>=25&&t.h>25&&t.h<65)return 'Warm accent candidate';
+ return 'Detail / other ink';
+}
+function textileRolePalette(defaults,manual){
+ const ground=parseInt((el('lock0').checked&&sources[0]!=null?hex(sources[0]):manual?.[0]||defaults[0]).slice(1),16);
+ const out=[hex(ground)],used=[ground];
+ for(let i=1;i<defaults.length;i++){
+  if(sources[i]==null||el('lock'+i).checked||manual?.[i]){out.push(sources[i]!=null&&el('lock'+i).checked?hex(sources[i]):manual?.[i]||defaults[i]);used.push(parseInt(out[i].slice(1),16));continue}
+  const role=textileRole(sources[i],i),base=parseInt(defaults[i].slice(1),16),dark=luminance(ground)<.25;
+  const leaf=role.startsWith('Leaf'),warm=role.startsWith('Warm');
+  const anchors=leaf?(dark?[0xA4B58A,0x80A99A,0xB6B77B]:[0x536E45,0x497B70,0x777C40]):warm?(dark?[0xE3B66F,0xEBCBA1]:[0xA16B30,0xB17B53]):[base];
+  let best=base,score=-Infinity;
+  for(const anchor of anchors)for(const end of [0,0xffffff])for(let j=0;j<=8;j++){
+   const candidate=mixInk(anchor,end,j/16);
+   const separation=Math.min(...used.map(k=>distance(k,candidate)));
+   const value=2*Math.min(1,inkContrast(ground,candidate)/(leaf?2.1:2.8))+Math.min(1,separation/75)-.65*distance(candidate,anchor)/255-.18*distance(candidate,base)/255;
+   if(value>score){score=value;best=candidate}
+  }
+  used.push(best);out.push(hex(best));
+ }
+ return out;
+}
 function coordinatedInks(family,defaults,manual,full){
+  if(full&&family==='Smart Botanical'&&!manualActive())return textileRolePalette(defaults,manual);
   if(family!=='Mono')return defaults.map((c,i)=>full&&sources[i]!=null&&el('lock'+i).checked?hex(sources[i]):manual?.[i]||c);
   const actual=(i)=>full&&sources[i]!=null&&el('lock'+i).checked?hex(sources[i]):manual?.[i];
   const ground=parseInt((actual(0)||defaults[0]).slice(1),16);
@@ -933,6 +963,9 @@ function coordinatedInks(family,defaults,manual,full){
   return targets;
 }
 
+palettes['Smart Botanical']=palettes.Dark.slice(0,8).concat(palettes.Light.slice(8));
+companion['Smart Botanical']=companion.Dark.slice(0,8).concat(companion.Light.slice(8));
+el('mood').add(new Option('Smart Botanical (experimental)','Smart Botanical'));
 const manualLayers=new Map();
 const manualRoles=['Ground','Neck','Butta','Border','Flower','Leaves','Detailing','Other'];
 function manualActive(){return !!tiffSource?.layers?.length&&el('manualLayerMode').checked}
