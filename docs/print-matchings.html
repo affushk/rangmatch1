@@ -1001,7 +1001,7 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
     const clipping=block[take(1)],hidden=Boolean(block[take(1)]&2);take(1);
     const end=pos+4+long();
     if(end>limit)fail();
-    const maskBytes=long();if(maskBytes&&!namesOnly)throw Error('Layer mask present at byte '+pos);take(maskBytes);
+    const maskBytes=long();if(maskBytes>0&&maskBytes<18&&!namesOnly)throw Error('Invalid Photoshop layer mask metadata at byte '+pos);take(maskBytes);
     const ranges=long();take(ranges);
     const nameSize=block[take(1)];let name=str(nameSize),section=0;take((4-(nameSize+1)%4)%4);
     while(pos<end){
@@ -1031,7 +1031,7 @@ function readLayers(bytes,item,namesOnly=false,depth=8){
   for(const layer of layers){
     const ids=new Set();
     for(const c of layer.channels){
-      if(c.length<2||c.id< -1||c.id>2||ids.has(c.id))fail();
+      if(c.length<2||c.id< -1||c.id>2||ids.has(c.id))throw Error('Unsupported TIFF layer channel (including pixel mask channel): '+c.id+' in '+layer.name+'; original TIFF remains unchanged.');
       ids.add(c.id);
       c.compression=word();c.start=take(c.length-2);
       if(c.compression===0){
