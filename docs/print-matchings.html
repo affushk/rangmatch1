@@ -64,7 +64,7 @@ html[data-studio-theme="midnight"] #roles .inkTolerance input[type=number]{backg
 @media(max-width:700px){html[data-studio-theme="midnight"] #swatches{grid-template-columns:repeat(4,minmax(0,1fr))}html[data-studio-theme="midnight"] aside.open{border-radius:22px 22px 0 0}#themeChooser{gap:3px;padding-right:0}#themeChooser label{display:none}#themeChooser select{max-width:120px}html[data-studio-theme="midnight"] button{min-height:36px}}
 @media(prefers-reduced-motion:reduce){html[data-studio-theme="midnight"] *{transition:none!important}}
 
-#studioActions{display:flex;align-items:center;gap:5px;margin-left:8px;flex-wrap:wrap}#studioActions button{font-size:12px;padding:5px 8px}#studioActions label{margin:0;font-size:12px;white-space:nowrap}#menuBar{flex-wrap:wrap}#studioActions #batchStudio{color:#a7d9b7}html.studio-expanded main{height:100dvh}html.studio-expanded header{display:none} @media(max-width:700px){#studioActions{order:3;width:100%;margin:3px 0}#studioActions button{min-height:34px}} /* Responsive studio */
+#studioActions{display:flex;align-items:center;gap:5px;margin-left:8px;flex-wrap:wrap}#studioActions button{font-size:12px;padding:5px 8px}#studioActions label{margin:0;font-size:12px;white-space:nowrap}#menuBar{flex-wrap:wrap}#studioActions #batchStudio{color:#a7d9b7}html.studio-expanded main{min-height:100dvh}html.studio-expanded header{display:none}html.studio-expanded #results{scroll-margin-top:8px} @media(max-width:700px){#studioActions{order:3;width:100%;margin:3px 0}#studioActions button{min-height:34px}} /* Responsive studio */
 #menuBar #studioActions button{width:auto;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 #studioActions{min-width:0;flex:1;flex-wrap:wrap}
 #menuBar #themeChooser{flex:none}
@@ -1925,6 +1925,7 @@ function historyMove(step){
 }
 el('undoStudio').onclick=()=>historyMove(-1);el('redoStudio').onclick=()=>historyMove(1);
 document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.target.closest('input,textarea,select,[contenteditable]'))return;const k=e.key.toLowerCase();if(k==='z'||k==='y'){e.preventDefault();historyMove(k==='y'||e.shiftKey?1:-1)}});
+document.documentElement.classList.add('studio-expanded');
 el('fullStudio').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else document.documentElement.classList.toggle('studio-expanded')}catch{document.documentElement.classList.toggle('studio-expanded')}drawHero()};
 document.addEventListener('fullscreenchange',()=>{el('fullStudio').textContent=document.fullscreenElement?'⛶ Exit Full Screen':'⛶ Full Screen';drawHero()});
 try{el('smartStudio').checked=localStorage.getItem('altaf-smart-preview')==='1'}catch{}
