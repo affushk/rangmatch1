@@ -103,12 +103,12 @@ button:active:not(:disabled){filter:brightness(.94)}
 #smartGroupRows>div{border-radius:10px}
 @media(prefers-reduced-motion:reduce){button,select,input{transition:none!important}}
 
-/* Mobile square preview: equal visible width and height, without distorting textile motifs. */
+/* Mobile textile preview: full-width, natural artwork ratio, no empty letterbox. */
 @media(max-width:700px){
-  #hero #stage{width:100%;aspect-ratio:1 / 1;min-height:0;display:grid;place-items:center;overflow:hidden}
-  #hero #pair{width:100%;height:100%;max-width:none;display:block;position:relative;overflow:hidden}
-  #hero #pair canvas{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;object-position:center}
-  #hero #pair canvas+canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  #hero #stage{width:100%;aspect-ratio:auto;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#080c12}
+  #hero #pair{width:100%;height:auto;max-width:100%;display:block;position:relative;overflow:hidden;line-height:0}
+  #hero #pair canvas{display:block;width:100%;height:auto;max-width:100%;max-height:none;object-fit:contain;object-position:center}
+  #hero #pair canvas+canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
   #hero #pair .divider{pointer-events:none}
   #hero .board-tools button{min-width:0}
 }
