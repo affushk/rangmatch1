@@ -2048,4 +2048,23 @@ el('smartRange').onchange=()=>{smartPickMode='replace';syncPicks();render()};
 el('smartMaskShow').onchange=el('smartMaskGroup').onchange=el('smartEdge').onchange=render;
 
 startWorkspace();
+
+/* Exact HEX entry alongside native colour pickers. */
+(function(){
+ function syncHex(){
+  document.querySelectorAll('input[type="color"]').forEach(picker=>{
+   let field=picker.nextElementSibling;
+   if(!field||!field.classList.contains('exactHex')){
+    field=document.createElement('input');field.type='text';field.className='exactHex';field.maxLength=7;field.placeholder='#0055FF';field.setAttribute('aria-label','Exact HEX colour code');field.autocomplete='off';field.spellcheck=false;field.style.cssText='width:100px;max-width:100%;margin:4px 6px;font-family:monospace;font-size:16px';
+    picker.after(field);
+    const apply=()=>{const v=field.value.trim().replace(/^#/,'');if(!/^[0-9a-f]{6}$/i.test(v)){field.setCustomValidity('Enter six HEX digits');field.reportValidity();return}field.setCustomValidity('');const next='#'+v.toLowerCase();if(picker.value!==next){picker.value=next;picker.dispatchEvent(new Event('change',{bubbles:true}));}field.value=next.toUpperCase()};
+    field.addEventListener('input',()=>field.setCustomValidity(''));field.addEventListener('change',apply);field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();apply();field.blur()}});
+    picker.addEventListener('input',()=>{field.value=picker.value.toUpperCase()});picker.addEventListener('change',()=>{field.value=picker.value.toUpperCase()});
+   }
+   if(document.activeElement!==field)field.value=picker.value.toUpperCase();
+  });
+ }
+ let queued=false;const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;syncHex()})};
+ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});document.addEventListener('change',schedule);document.addEventListener('click',schedule);syncHex();
+})();
 </script></html>
