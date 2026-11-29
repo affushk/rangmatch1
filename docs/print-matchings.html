@@ -2055,7 +2055,7 @@ for(const [id,event,label] of [['upload','onchange','Reading your file…'],['sa
 const menuBar=el('menuBar');
 const studioTheme=el('studioTheme');
 function applyStudioTheme(value){
-  const selected='premium';
+  const selected=value==='amoled'?'amoled':'premium';
   document.documentElement.dataset.studioTheme=selected;studioTheme.value=selected;
   try{localStorage.setItem('altaf-studio-theme',selected)}catch{}
 }
@@ -2571,6 +2571,22 @@ html[data-studio-theme="premium"] #matchingProgress #matchingStage{font:600 14px
 html.at-sidebar-open,html.at-sidebar-open body{overflow:hidden!important;overscroll-behavior:none}
 html.at-sidebar-open .layout>section,html.at-sidebar-open .layout>aside{overflow:hidden!important}
 #swatches{max-height:clamp(120px,32dvh,330px)!important;overflow-y:auto!important;overscroll-behavior:contain;touch-action:pan-y;align-content:start;scrollbar-gutter:stable}
-</style><script>(function(){const side=document.getElementById('altafSidebar'),root=document.documentElement;let y=0;new MutationObserver(()=>{const open=side.classList.contains('open');if(open&&!root.classList.contains('at-sidebar-open')){y=window.scrollY;root.classList.add('at-sidebar-open');if(matchMedia('(max-width:700px)').matches){document.body.style.position='fixed';document.body.style.top=-y+'px';document.body.style.width='100%'}}else if(!open&&root.classList.contains('at-sidebar-open')){root.classList.remove('at-sidebar-open');document.body.style.position='';document.body.style.top='';document.body.style.width='';window.scrollTo(0,y)}}).observe(side,{attributes:true,attributeFilter:['class']});const sw=document.getElementById('swatches');for(const node of [side,sw]){let start=0;node.addEventListener('touchstart',e=>{start=e.touches[0].clientY},{passive:true});node.addEventListener('touchmove',e=>{const delta=e.touches[0].clientY-start;if((delta>0&&node.scrollTop<=0)||(delta<0&&node.scrollTop+node.clientHeight>=node.scrollHeight-1)){if(e.cancelable)e.preventDefault()}start=e.touches[0].clientY},{passive:false})}const select=document.getElementById('studioTheme');for(const o of [...select.options])if(o.value!=='premium')o.remove();select.value='premium';select.dispatchEvent(new Event('change',{bubbles:true}));})();</script></html>
+</style><script>(function(){const side=document.getElementById('altafSidebar'),root=document.documentElement;let y=0;new MutationObserver(()=>{const open=side.classList.contains('open');if(open&&!root.classList.contains('at-sidebar-open')){y=window.scrollY;root.classList.add('at-sidebar-open');if(matchMedia('(max-width:700px)').matches){document.body.style.position='fixed';document.body.style.top=-y+'px';document.body.style.width='100%'}}else if(!open&&root.classList.contains('at-sidebar-open')){root.classList.remove('at-sidebar-open');document.body.style.position='';document.body.style.top='';document.body.style.width='';window.scrollTo(0,y)}}).observe(side,{attributes:true,attributeFilter:['class']});const sw=document.getElementById('swatches');for(const node of [side,sw]){let start=0;node.addEventListener('touchstart',e=>{start=e.touches[0].clientY},{passive:true});node.addEventListener('touchmove',e=>{const delta=e.touches[0].clientY-start;if((delta>0&&node.scrollTop<=0)||(delta<0&&node.scrollTop+node.clientHeight>=node.scrollHeight-1)){if(e.cancelable)e.preventDefault()}start=e.touches[0].clientY},{passive:false})}const select=document.getElementById('studioTheme');for(const o of [...select.options])if(o.value!=='premium')o.remove();select.add(new Option('AMOLED Black','amoled'));select.value='premium';select.dispatchEvent(new Event('change',{bubbles:true}));})();</script><style>
+#altafSidebar [data-side-cmd="theme"]{display:flex!important}
+html[data-studio-theme="amoled"]{color-scheme:dark;background:#000!important}
+html[data-studio-theme="amoled"] :is(body,main,#altafTopBrand,#menuBar,#altafSidebar,.layout,.layout>section,.layout>aside,#hero,#stage,#toolRail,article,details,dialog,#altafExportDialog,#altafThemeDialog,#altafSelectDialog,#customColourPanel,#smartRangePanel,#studioGuide .guidePanel,#matchingProgress,#busy){background:#000!important;color:#d0d5dc!important;border-color:#292d35!important;box-shadow:none!important}
+html[data-studio-theme="amoled"] :is(button,select,input[type=text],input[type=number]){background:#080808!important;color:#d0d5dc!important;border-color:#30343c!important}
+html[data-studio-theme="amoled"] :is(label,summary,small,p){color:#aeb8c4!important}
+html[data-studio-theme="amoled"] #altafTopBrand strong,html[data-studio-theme="amoled"] #altafSidebar strong{color:#e5c17c!important}
+html[data-studio-theme="amoled"] #altafTopBrand button{color:#80cbc4!important}
+html[data-studio-theme="amoled"] #altafSidebar button svg{stroke:currentColor!important}
+html[data-studio-theme="amoled"] #altafSidebar button:nth-of-type(5n+1){color:#79c8ff!important}
+html[data-studio-theme="amoled"] #altafSidebar button:nth-of-type(5n+2){color:#e7bb76!important}
+html[data-studio-theme="amoled"] #altafSidebar button:nth-of-type(5n+3){color:#9ed8ae!important}
+html[data-studio-theme="amoled"] #altafSidebar button:nth-of-type(5n+4){color:#c7a9f5!important}
+html[data-studio-theme="amoled"] #altafSidebar button:nth-of-type(5n){color:#f3a5b7!important}
+html[data-studio-theme="amoled"] button[aria-pressed=true]{background:#102622!important;border-color:#69b5a6!important;color:#a9e6d9!important}
+html[data-studio-theme="amoled"] #altafSidebar .altafSideSearch{background:#101010!important;color:#e5c17c!important}
+</style><script>(function(){const s=document.getElementById('studioTheme'),b=document.querySelector('#altafSidebar [data-side-cmd="theme"]');if(b){b.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();s.value=s.value==='amoled'?'premium':'amoled';s.dispatchEvent(new Event('change',{bubbles:true}));},{capture:true});b.title='Switch Premium Light / AMOLED Black'}})();</script></html>
 
 <!-- AT Designer Android rebuild: Premium Light -->
