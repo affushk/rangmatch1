@@ -9,6 +9,9 @@ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,k=snapshot[i];if(k<0)
 // Restore one-pixel interruptions only with opposite same-color neighbors and source evidence.
 const bridge=labels.slice(), directions=[[1,0],[0,1],[1,1],[1,-1]];
 for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let i=y*w+x,k=bridge[i];if(k<0)continue;let p=i*4,key=(data[p]<<16)|(data[p+1]<<8)|data[p+2],best=k,score=Infinity;for(const [dx,dy] of directions){let a=bridge[i+dy*w+dx],b=bridge[i-dy*w-dx];if(a<0||a!==b||a===k)continue;let d=dist(key,palette[a]),base=dist(key,palette[k]);if(d<=base*1.8+100&&d<score){best=a;score=d}}labels[i]=best}
+// Remove isolated color fragments only if surrounding source colors explain them.
+const clean=labels.slice(), seen=new Uint8Array(w*h);
+for(let i=0;i<clean.length;i++){if(seen[i]||clean[i]<0)continue;let k=clean[i],q=[i],border=new Map();seen[i]=1;for(let j=0;j<q.length;j++){let v=q[j],x=v%w,y=Math.floor(v/w);for(let u of [x>0?v-1:-1,x<w-1?v+1:-1,y>0?v-w:-1,y<h-1?v+w:-1]){if(u<0)continue;let l=clean[u];if(l===k){if(!seen[u]){seen[u]=1;q.push(u)}}else if(l>=0)border.set(l,(border.get(l)||0)+1)}}if(q.length>2||border.size!==1)continue;let l=border.keys().next().value;if(q.every(v=>{let p=v*4,key=(data[p]<<16)|(data[p+1]<<8)|data[p+2];return dist(key,palette[l])<=dist(key,palette[k])*1.6+80}))for(let v of q)labels[v]=l}
 const stride=w+1;for(let k=0;k<hex.length;k++){const edges=new Map();function add(x,y,d){let v=y*stride+x;edges.set(v,(edges.get(v)||0)|(1<<d))}for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;if(labels[i]!==k)continue;if(y===0||labels[i-w]!==k)add(x,y,0);if(x===w-1||labels[i+1]!==k)add(x+1,y,1);if(y===h-1||labels[i+w]!==k)add(x+1,y+1,2);if(x===0||labels[i-1]!==k)add(x,y+1,3)}const paths=[],delta=[1,stride,-1,-stride];while(edges.size){let start=edges.keys().next().value,v=start,d=0,pts=[];while(!(edges.get(v)&(1<<d)))d++;do{pts.push([v%stride,Math.floor(v/stride)]);let mask=edges.get(v)&~(1<<d);if(mask)edges.set(v,mask);else edges.delete(v);v+=delta[d];if(v===start)break;let m=edges.get(v)||0;let next=[(d+1)%4,d,(d+3)%4,(d+2)%4].find(j=>m&(1<<j));if(next===undefined)throw Error('Open contour');d=next}while(true);// Simplify pixel stairs before fitting smooth cubic segments.
 const fmt=p=>p.map(x=>Math.round(x*1000)/1000).join(' ');
 function simplify(arr,tol){if(arr.length<3)return arr;const a=arr[0],b=arr[arr.length-1],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let max=0,idx=0;for(let i=1;i<arr.length-1;i++){let p=arr[i],t=l?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)):0;let d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);if(d>max){max=d;idx=i}}return max>tol?simplify(arr.slice(0,idx+1),tol).slice(0,-1).concat(simplify(arr.slice(idx),tol)):[a,b]}
@@ -22,11 +25,11 @@ if(bw*bh&&area===bw*bh&&pts.every(([x,y])=>x===minX||x===maxX||y===minY||y===max
 const cx=(minX+maxX)/2,cy=(minY+maxY)/2,rr=(bw+bh)/4;
 if(rr>=4&&Math.abs(bw-bh)<=Math.max(1,rr*.06)&&Math.abs(area-Math.PI*rr*rr)<=Math.PI*rr*rr*.10&&pts.every(([x,y])=>Math.abs(Math.hypot(x-cx,y-cy)-rr)<=Math.max(1.1,rr*.045))){
 paths.push('M'+fmt([cx+rr,cy])+'A'+rr+' '+rr+' 0 1 0 '+fmt([cx-rr,cy])+'A'+rr+' '+rr+' 0 1 0 '+fmt([cx+rr,cy])+'Z');continue;}
-const radius=Math.min(6,Math.max(1,Math.floor(N/24)),Math.max(1,Math.floor(Math.min(bw,bh)/5)));
+const radius=Math.min(area/Math.max(N,1)<1.2?1:6,Math.max(1,Math.floor(N/24)),Math.max(1,Math.floor(Math.min(bw,bh)/5)));
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], unit=v=>{let l=Math.hypot(...v)||1;return v.map(x=>x/l)};
 const strength=pts.map((p,i)=>1-dot(unit(sub(p,at(i-radius))),unit(sub(at(i+radius),p))));
 const anchors=strength.map((s,i)=>s>.85&&Array.from({length:2*radius+1},(_,j)=>strength[(i+j-radius+N)%N]).every(v=>v<=s));
-let smooth=pts.map((p,i)=>{if(anchors[i]||N<16)return p;let x=0,y=0,z=0;for(let j=-radius;j<=radius;j++){let q=at(i+j),a=radius+1-Math.abs(j);x+=q[0]*a;y+=q[1]*a;z+=a}return [x/z,y/z]});
+let smooth=pts.map((p,i)=>{if(anchors[i]||N<16||area/Math.max(N,1)<.65)return p;let x=0,y=0,z=0;for(let j=-radius;j<=radius;j++){let q=at(i+j),a=radius+1-Math.abs(j);x+=q[0]*a;y+=q[1]*a;z+=a}return [x/z,y/z]});
 let split=Math.floor(N/2),tol=Math.min(N<30?.22:.48,Math.max(.16,area/Math.max(N,1)*.22));
 let cuts=[0,...anchors.flatMap((v,i)=>v&&i>0?[i]:[]),split,N].sort((a,b)=>a-b).filter((v,i,a)=>!i||v!==a[i-1]);
 let corners=[];for(let i=1;i<cuts.length;i++)corners.push(...simplify(smooth.concat([smooth[0]]).slice(cuts[i-1],cuts[i]+1),tol).slice(0,-1));
@@ -39,6 +42,6 @@ let start=smooth.indexOf(p),end=smooth.indexOf(q);let samples=[];
 if(start>=0&&end>=0){let k=start; samples.push(smooth[k]);while(k!==end&&samples.length<=N){k=(k+1)%N;samples.push(smooth[k])}}
 let a=l/3,b=l/3;
 if(samples.length>2){let lengths=[0];for(let k=1;k<samples.length;k++)lengths.push(lengths[k-1]+Math.hypot(...sub(samples[k],samples[k-1])));let total=lengths[lengths.length-1],aa=0,ab=0,bb=0,ar=0,br=0;
-if(total>0){for(let k=1;k<samples.length-1;k++){let f=lengths[k]/total,g=1-f,A=t.map(x=>x*3*g*g*f),B=z.map(x=>-x*3*g*f*f),base=p.map((x,d)=>x*(g*g*g+3*g*g*f)+q[d]*(f*f*f+3*g*f*f)),R=sub(samples[k],base);aa+=dot(A,A);ab+=dot(A,B);bb+=dot(B,B);ar+=dot(A,R);br+=dot(B,R)}let det=aa*bb-ab*ab;if(det>1e-9){let x=(ar*bb-br*ab)/det,y=(br*aa-ar*ab)/det;if(x>=0&&y>=0&&x<=l*.8&&y<=l*.8){a=x;b=y}}}}
+if(total>0){for(let k=1;k<samples.length-1;k++){let f=lengths[k]/total,g=1-f,A=t.map(x=>x*3*g*g*f),B=z.map(x=>-x*3*g*f*f),base=p.map((x,d)=>x*(g*g*g+3*g*g*f)+q[d]*(f*f*f+3*g*f*f)),R=sub(samples[k],base);aa+=dot(A,A);ab+=dot(A,B);bb+=dot(B,B);ar+=dot(A,R);br+=dot(B,R)}let det=aa*bb-ab*ab;if(det>1e-9){let x=(ar*bb-br*ab)/det,y=(br*aa-ar*ab)/det;if(x>=0&&y>=0&&x<=l*.55&&y<=l*.55){a=x;b=y}}}}
 let c1=p.map((x,d)=>x+t[d]*a),c2=q.map((x,d)=>x-z[d]*b);path+='C'+fmt(c1)+' '+fmt(c2)+' '+fmt(q)}
 paths.push(path+'Z')}if(paths.length)groups.set(hex[k],paths)}return groups}function svg(groups,w,h,palette={}){return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'">'+Array.from(groups,([c,p])=>'<path fill-rule="evenodd" fill="'+(/^#[0-9a-f]{6}$/i.test(palette[c]||'')?palette[c]:c)+'" d="'+p.join(' ')+'"/>').join('')+'</svg>'}const api={trace,svg};if(typeof module!=='undefined')module.exports=api;else root.ATVector=api})(globalThis);
