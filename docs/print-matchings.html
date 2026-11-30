@@ -916,7 +916,7 @@ function textileRolePalette(defaults,manual){
  const ground=parseInt((el('lock0').checked&&sources[0]!=null?hex(sources[0]):manual?.[0]||defaults[0]).slice(1),16);
  const out=[hex(ground)],used=[ground];
  for(let i=1;i<Math.max(defaults.length,sources.length);i++){
-  if(sources[i]==null||el('lock'+i).checked||manual?.[i]){out.push(sources[i]!=null&&el('lock'+i).checked?hex(sources[i]):manual?.[i]||defaults[i]);used.push(parseInt(out[i].slice(1),16));continue}
+  if(sources[i]==null||el('lock'+i).checked||manual?.[i]){out.push(sources[i]!=null&&el('lock'+i).checked?hex(sources[i]):manual?.[i]||defaults[i%defaults.length]);if(sources[i]!=null)used.push(parseInt(out[i].slice(1),16));continue}
   const role=textileRole(sources[i],i),base=parseInt(defaults[i%defaults.length].slice(1),16),dark=luminance(ground)<.25;
   const leaf=role.startsWith('Leaf'),warm=role.startsWith('Warm');
   const anchors=leaf?(dark?[0xA4B58A,0x80A99A,0xB6B77B]:[0x536E45,0x497B70,0x777C40]):warm?(dark?[0xE3B66F,0xEBCBA1]:[0xA16B30,0xB17B53]):[base];
