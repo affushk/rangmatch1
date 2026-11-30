@@ -24,5 +24,13 @@ let cuts=[0,...anchors.flatMap((v,i)=>v&&i>0?[i]:[]),split,N].sort((a,b)=>a-b).f
 let corners=[];for(let i=1;i<cuts.length;i++)corners.push(...simplify(smooth.concat([smooth[0]]).slice(cuts[i-1],cuts[i]+1),tol).slice(0,-1));
 if(corners.length<3)corners=pts;
 const n=corners.length,sharp=i=>{let a=unit(sub(corners[i],corners[(i+n-1)%n])),b=unit(sub(corners[(i+1)%n],corners[i]));return dot(a,b)<.65},tangent=i=>unit(sub(corners[(i+1)%n],corners[(i+n-1)%n]));
-let path='M'+fmt(corners[0]);for(let i=0;i<n;i++){let j=(i+1)%n,p=corners[i],q=corners[j],v=sub(q,p),l=Math.hypot(...v),u=unit(v),t=sharp(i)?u:tangent(i),z=sharp(j)?u:tangent(j);let c1=[p[0]+t[0]*l/3,p[1]+t[1]*l/3],c2=[q[0]-z[0]*l/3,q[1]-z[1]*l/3];path+='C'+fmt(c1)+' '+fmt(c2)+' '+fmt(q)}
+// Precision 2.0: fit cubic handles to contour samples, with conservative error fallback.
+let path='M'+fmt(corners[0]);let cursor=0;
+for(let i=0;i<n;i++){let j=(i+1)%n,p=corners[i],q=corners[j],v=sub(q,p),l=Math.hypot(...v),u=unit(v),t=sharp(i)?u:tangent(i),z=sharp(j)?u:tangent(j);
+let start=smooth.indexOf(p),end=smooth.indexOf(q);let samples=[];
+if(start>=0&&end>=0){let k=start; samples.push(smooth[k]);while(k!==end&&samples.length<=N){k=(k+1)%N;samples.push(smooth[k])}}
+let a=l/3,b=l/3;
+if(samples.length>2){let lengths=[0];for(let k=1;k<samples.length;k++)lengths.push(lengths[k-1]+Math.hypot(...sub(samples[k],samples[k-1])));let total=lengths[lengths.length-1],aa=0,ab=0,bb=0,ar=0,br=0;
+if(total>0){for(let k=1;k<samples.length-1;k++){let f=lengths[k]/total,g=1-f,A=t.map(x=>x*3*g*g*f),B=z.map(x=>-x*3*g*f*f),base=p.map((x,d)=>x*(g*g*g+3*g*g*f)+q[d]*(f*f*f+3*g*f*f)),R=sub(samples[k],base);aa+=dot(A,A);ab+=dot(A,B);bb+=dot(B,B);ar+=dot(A,R);br+=dot(B,R)}let det=aa*bb-ab*ab;if(det>1e-9){let x=(ar*bb-br*ab)/det,y=(br*aa-ar*ab)/det;if(x>=0&&y>=0&&x<=l*.8&&y<=l*.8){a=x;b=y}}}}
+let c1=p.map((x,d)=>x+t[d]*a),c2=q.map((x,d)=>x-z[d]*b);path+='C'+fmt(c1)+' '+fmt(c2)+' '+fmt(q)}
 paths.push(path+'Z')}if(paths.length)groups.set(hex[k],paths)}return groups}function svg(groups,w,h,palette={}){return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'">'+Array.from(groups,([c,p])=>'<path fill-rule="evenodd" fill="'+(/^#[0-9a-f]{6}$/i.test(palette[c]||'')?palette[c]:c)+'" d="'+p.join(' ')+'"/>').join('')+'</svg>'}const api={trace,svg};if(typeof module!=='undefined')module.exports=api;else root.ATVector=api})(globalThis);
