@@ -907,17 +907,17 @@ function textileRole(ink,i){
  if(i===0)return 'Ground (estimated)';
  if(ink==null)return 'Unassigned';
  const t=tone(ink);
- if(t.c>=18&&t.h>=65&&t.h<=165)return 'Leaf / stem candidate';
- if(t.c>=25&&(t.h<=25||t.h>=285))return 'Flower candidate';
+ if(t.c>=18&&t.h>=48&&t.h<=165&&((ink>>8&255)>=(ink>>16)-12))return 'Leaf / stem candidate';
+ if(t.c>=25&&(t.h<=25||t.h>=285)||t.y>175&&t.c>=15&&t.h<65)return 'Flower candidate';
  if(t.c>=25&&t.h>25&&t.h<65)return 'Warm accent candidate';
  return 'Detail / other ink';
 }
 function textileRolePalette(defaults,manual){
  const ground=parseInt((el('lock0').checked&&sources[0]!=null?hex(sources[0]):manual?.[0]||defaults[0]).slice(1),16);
  const out=[hex(ground)],used=[ground];
- for(let i=1;i<defaults.length;i++){
+ for(let i=1;i<Math.max(defaults.length,sources.length);i++){
   if(sources[i]==null||el('lock'+i).checked||manual?.[i]){out.push(sources[i]!=null&&el('lock'+i).checked?hex(sources[i]):manual?.[i]||defaults[i]);used.push(parseInt(out[i].slice(1),16));continue}
-  const role=textileRole(sources[i],i),base=parseInt(defaults[i].slice(1),16),dark=luminance(ground)<.25;
+  const role=textileRole(sources[i],i),base=parseInt(defaults[i%defaults.length].slice(1),16),dark=luminance(ground)<.25;
   const leaf=role.startsWith('Leaf'),warm=role.startsWith('Warm');
   const anchors=leaf?(dark?[0xA4B58A,0x80A99A,0xB6B77B]:[0x536E45,0x497B70,0x777C40]):warm?(dark?[0xE3B66F,0xEBCBA1]:[0xA16B30,0xB17B53]):[base];
   let best=base,score=-Infinity;
@@ -1139,7 +1139,7 @@ function render(){
     const button=el('role'+i);
     button.parentElement.hidden=i>=pickCount();
     button.parentElement.style.display=i>=pickCount()?'none':'';
-    button.textContent=role+' · '+(sources[i]==null?'Pick':hex(sources[i]));
+    button.textContent=(botanicalActive()?textileRole(sources[i],i):role)+' · '+(sources[i]==null?'Pick':hex(sources[i]));
     button.setAttribute('aria-pressed',String(activeRole===i));
     button.style.borderColor=activeRole===i?'#f6cb9b':'';
   });
@@ -2235,7 +2235,8 @@ function detectStudioColours(sorted,max=16){
 }
 function makeSmartGroups(){return Array.from({length:16},(_,i)=>({mode:i===0?'solid':'range',auto:true,tol:25,plus:[],minus:[]}))}
 let smartGroups=makeSmartGroups(),smartPickMode='replace';
-function smartRangeActive(){return el('smartRange').checked&&el('method').value==='full'&&!manualActive()}
+function botanicalActive(){return el('mood').value==='Smart Botanical'&&el('method').value==='full'&&!manualActive()}
+function smartRangeActive(){return (el('smartRange').checked||botanicalActive())&&el('method').value==='full'&&!manualActive()}
 function smartLimit(g){return g.auto?(g.detectedTol??25):g.tol}
 function smartBaseClassify(pixel,colours){
  let winner=-1,best=Infinity;
@@ -2251,6 +2252,8 @@ function smartBaseClassify(pixel,colours){
  return winner;
 }
 function smartClassify(pixel,colours){
+ if(botanicalActive()){const exact=colours.indexOf(pixel);if(exact>=0)return exact;let best=Infinity,win=-1;for(let i=0;i<colours.length;i++){if(colours[i]==null)continue;const d=distance(pixel,colours[i]);if(d<best){best=d;win=i}}if(best<=18)return win;const p=tone(pixel),g=colours[0]==null?null:tone(colours[0]);if(g&&g.c<18&&p.c<18&&Math.abs(p.y-g.y)<=35)return 0;}
+
  const role=smartBaseClassify(pixel,colours);if(role>=0||!el('smartEdge').checked)return role;
  // Narrow RGB fallback for JPEG variations, never expand exact Solid groups.
  let best=Infinity,win=-1;
@@ -2289,7 +2292,7 @@ function smartWeights(pixel,from){
  if(previewWeights&&previewWeights.size<32768)previewWeights.set(pixel,weights);return weights;
 }
 function smartTint(pixel,ink,target,role,from,to){
- const group=smartGroups[role];if(group.mode==='solid')return target;
+ const group=smartGroups[role];if(botanicalActive()&&distance(pixel,ink)<=18)return target;if(group.mode==='solid')return target;
  if(!group.auto||group.plus.length||group.minus.length||!from||!to)return smartControlledTone(pixel,ink,target);
  let sum=0,r=0,g=0,b=0;
  for(const [i,w] of smartWeights(pixel,from)){const v=smartControlledTone(pixel,from[i],to[i]??from[i]);sum+=w;r+=w*(v>>16);g+=w*(v>>8&255);b+=w*(v&255)}
@@ -2303,7 +2306,7 @@ function smartEdgeMix(pixel,colours){
  for(let a=0;a<colours.length;a++)for(let b=a+1;b<colours.length;b++){
   if(colours[a]==null||colours[b]==null)continue;
   const ga=smartGroups[a],gb=smartGroups[b];
-  if(ga.mode!=='range'||gb.mode!=='range'||!ga.auto||!gb.auto)continue;
+  if(!botanicalActive()&&(ga.mode!=='range'||gb.mode!=='range')||!ga.auto||!gb.auto)continue;
   if([ga,gb].some(g=>g.minus.some(k=>distance(k,pixel)<=8||rangeDistance(tone(k),pixel)<=Math.min(10,smartLimit(g)))))continue;
   const x=[colours[a]>>16,colours[a]>>8&255,colours[a]&255],y=[colours[b]>>16,colours[b]>>8&255,colours[b]&255],d=y.map((v,i)=>v-x[i]),den=d.reduce((s,v)=>s+v*v,0);
   if(den<1600)continue;
