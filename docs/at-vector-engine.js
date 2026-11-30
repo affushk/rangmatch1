@@ -3,6 +3,9 @@ const lookup=new Map();for(const [k] of sorted){let best=palette[0],d=Infinity;f
 // Preserve narrow connected regions: only correct isolated ambiguous pixels.
 const original=labels.slice();const counts=new Int32Array(palette.length);
 for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,k=original[i];if(k<0)continue;const p=i*4,key=(data[p]<<16)|(data[p+1]<<8)|data[p+2];if(key===palette[k])continue;counts.fill(0);let support=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;let xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h)continue;let l=original[yy*w+xx];if(l>=0)counts[l]++;if(l===k)support++}if(support>0)continue;let best=k;for(let l=0;l<palette.length;l++)if(counts[l]>=6&&dist(key,palette[l])<=dist(key,palette[k])*1.25)best=l;labels[i]=best}
+// Recover antialiased mixtures only when two locally supported colors explain the pixel.
+const snapshot=labels.slice(), colors=palette.map(rgb), support2=new Int32Array(palette.length);
+for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,k=snapshot[i];if(k<0)continue;const p=i*4;let v=[data[p],data[p+1],data[p+2]];support2.fill(0);for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){let xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h)continue;let j=yy*w+xx,l=snapshot[j];if(l>=0&&j!==i)support2[l]++}if(support2[k]>=10)continue;let best=-1,err=Infinity;for(let a=0;a<colors.length;a++)for(let b=a+1;b<colors.length;b++){if(a===k||b===k||support2[a]<3||support2[b]<3)continue;let A=colors[a],B=colors[b],D=B.map((z,j)=>z-A[j]),den=D.reduce((z,d)=>z+d*d,0);if(!den)continue;let t=D.reduce((z,d,j)=>z+d*(v[j]-A[j]),0)/den;if(t<.12||t>.88)continue;let e=D.reduce((z,d,j)=>z+(v[j]-A[j]-t*d)**2,0);if(e<err&&e<180){err=e;best=t>.5?b:a}}if(best>=0)labels[i]=best}
 const stride=w+1;for(let k=0;k<hex.length;k++){const edges=new Map();function add(x,y,d){let v=y*stride+x;edges.set(v,(edges.get(v)||0)|(1<<d))}for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;if(labels[i]!==k)continue;if(y===0||labels[i-w]!==k)add(x,y,0);if(x===w-1||labels[i+1]!==k)add(x+1,y,1);if(y===h-1||labels[i+w]!==k)add(x+1,y+1,2);if(x===0||labels[i-1]!==k)add(x,y+1,3)}const paths=[],delta=[1,stride,-1,-stride];while(edges.size){let start=edges.keys().next().value,v=start,d=0,pts=[];while(!(edges.get(v)&(1<<d)))d++;do{pts.push([v%stride,Math.floor(v/stride)]);let mask=edges.get(v)&~(1<<d);if(mask)edges.set(v,mask);else edges.delete(v);v+=delta[d];if(v===start)break;let m=edges.get(v)||0;let next=[(d+1)%4,d,(d+3)%4,(d+2)%4].find(j=>m&(1<<j));if(next===undefined)throw Error('Open contour');d=next}while(true);// Simplify pixel stairs before fitting smooth cubic segments.
 const fmt=p=>p.map(x=>Math.round(x*1000)/1000).join(' ');
 function simplify(arr,tol){if(arr.length<3)return arr;const a=arr[0],b=arr[arr.length-1],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let max=0,idx=0;for(let i=1;i<arr.length-1;i++){let p=arr[i],t=l?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)):0;let d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);if(d>max){max=d;idx=i}}return max>tol?simplify(arr.slice(0,idx+1),tol).slice(0,-1).concat(simplify(arr.slice(idx),tol)):[a,b]}
@@ -19,9 +22,9 @@ paths.push('M'+fmt([cx+rr,cy])+'A'+rr+' '+rr+' 0 1 0 '+fmt([cx-rr,cy])+'A'+rr+' 
 const radius=Math.min(6,Math.max(1,Math.floor(N/24)),Math.max(1,Math.floor(Math.min(bw,bh)/5)));
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], unit=v=>{let l=Math.hypot(...v)||1;return v.map(x=>x/l)};
 const strength=pts.map((p,i)=>1-dot(unit(sub(p,at(i-radius))),unit(sub(at(i+radius),p))));
-const anchors=strength.map((s,i)=>s>.65&&Array.from({length:2*radius+1},(_,j)=>strength[(i+j-radius+N)%N]).every(v=>v<=s));
+const anchors=strength.map((s,i)=>s>.85&&Array.from({length:2*radius+1},(_,j)=>strength[(i+j-radius+N)%N]).every(v=>v<=s));
 let smooth=pts.map((p,i)=>{if(anchors[i]||N<16)return p;let x=0,y=0,z=0;for(let j=-radius;j<=radius;j++){let q=at(i+j),a=radius+1-Math.abs(j);x+=q[0]*a;y+=q[1]*a;z+=a}return [x/z,y/z]});
-let split=Math.floor(N/2),tol=N<30?.15:.30;
+let split=Math.floor(N/2),tol=N<30?.22:.48;
 let cuts=[0,...anchors.flatMap((v,i)=>v&&i>0?[i]:[]),split,N].sort((a,b)=>a-b).filter((v,i,a)=>!i||v!==a[i-1]);
 let corners=[];for(let i=1;i<cuts.length;i++)corners.push(...simplify(smooth.concat([smooth[0]]).slice(cuts[i-1],cuts[i]+1),tol).slice(0,-1));
 if(corners.length<3)corners=pts;
