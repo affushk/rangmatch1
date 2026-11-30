@@ -8,8 +8,12 @@ function simplify(arr,tol){if(arr.length<3)return arr;const a=arr[0],b=arr[arr.l
 const N=pts.length, at=i=>pts[(i+N)%N];
 let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const [x,y] of pts){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y)}
 const bw=maxX-minX,bh=maxY-minY;let area=0;for(let i=0;i<N;i++){let a=at(i),b=at(i+1);area+=a[0]*b[1]-b[0]*a[1]}area=Math.abs(area)/2;
-if(bw*bh&&area/(bw*bh)>.995){paths.push('M'+minX+' '+minY+'H'+maxX+'V'+maxY+'H'+minX+'Z');continue;}
+if(bw*bh&&area===bw*bh&&pts.every(([x,y])=>x===minX||x===maxX||y===minY||y===maxY)){paths.push('M'+minX+' '+minY+'H'+maxX+'V'+maxY+'H'+minX+'Z');continue;}
 
+// Recognize genuinely circular contours, not rounded squares.
+const cx=(minX+maxX)/2,cy=(minY+maxY)/2,rr=(bw+bh)/4;
+if(rr>=4&&Math.abs(bw-bh)<=Math.max(1,rr*.06)&&Math.abs(area-Math.PI*rr*rr)<=Math.PI*rr*rr*.10&&pts.every(([x,y])=>Math.abs(Math.hypot(x-cx,y-cy)-rr)<=Math.max(1.1,rr*.045))){
+paths.push('M'+fmt([cx+rr,cy])+'A'+rr+' '+rr+' 0 1 0 '+fmt([cx-rr,cy])+'A'+rr+' '+rr+' 0 1 0 '+fmt([cx+rr,cy])+'Z');continue;}
 const radius=Math.min(6,Math.max(1,Math.floor(N/24)),Math.max(1,Math.floor(Math.min(bw,bh)/3)));
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], unit=v=>{let l=Math.hypot(...v)||1;return v.map(x=>x/l)};
 const strength=pts.map((p,i)=>1-dot(unit(sub(p,at(i-radius))),unit(sub(at(i+radius),p))));
