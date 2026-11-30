@@ -6,7 +6,11 @@ const fmt=p=>p.map(x=>Math.round(x*1000)/1000).join(' ');
 function simplify(arr,tol){if(arr.length<3)return arr;const a=arr[0],b=arr[arr.length-1],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let max=0,idx=0;for(let i=1;i<arr.length-1;i++){let p=arr[i],t=l?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)):0;let d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);if(d>max){max=d;idx=i}}return max>tol?simplify(arr.slice(0,idx+1),tol).slice(0,-1).concat(simplify(arr.slice(idx),tol)):[a,b]}
 // Smooth pixel-grid noise before curve fitting, preserving strong corners.
 const N=pts.length, at=i=>pts[(i+N)%N];
-const radius=Math.min(6,Math.max(1,Math.floor(N/24)));
+let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const [x,y] of pts){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y)}
+const bw=maxX-minX,bh=maxY-minY;let area=0;for(let i=0;i<N;i++){let a=at(i),b=at(i+1);area+=a[0]*b[1]-b[0]*a[1]}area=Math.abs(area)/2;
+if(bw*bh&&area/(bw*bh)>.995){paths.push('M'+minX+' '+minY+'H'+maxX+'V'+maxY+'H'+minX+'Z');continue;}
+
+const radius=Math.min(6,Math.max(1,Math.floor(N/24)),Math.max(1,Math.floor(Math.min(bw,bh)/3)));
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], unit=v=>{let l=Math.hypot(...v)||1;return v.map(x=>x/l)};
 const strength=pts.map((p,i)=>1-dot(unit(sub(p,at(i-radius))),unit(sub(at(i+radius),p))));
 const anchors=strength.map((s,i)=>s>.65&&Array.from({length:2*radius+1},(_,j)=>strength[(i+j-radius+N)%N]).every(v=>v<=s));
