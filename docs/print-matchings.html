@@ -1138,7 +1138,8 @@ async function exportManual(file,index){
   return out;
 }
 
-function render(){
+function render(){for(const _ of renderSteps()){};}
+function* renderSteps(){
   historyRecord();
   if(manualActive()){el('smartRangePanel').hidden=true;}
   if(manualActive()){renderManual();return}
@@ -1189,7 +1190,7 @@ function render(){
   const sourceInk=Number(el('pick').value);
   const detailLights=motifLights(original.data,map,!!hits);
   previewWeights=new Map();
-  try{palettes[family].forEach((ground,j)=>{
+  try{for(const [j,ground] of palettes[family].entries()){
     const defaults=[ground,...companion[family][j].map(c=>'#'+c)];
     if(family==='Mono'&&(detailLights.length||full)){
       const lights=detailLights.slice();
@@ -1222,7 +1223,8 @@ function render(){
     canvas.getContext('2d').putImageData(img,0,0);
     cards[j].inks=targets.map((c,i)=>full&&values[i]==null&&sources[i]!=null?hex(sources[i]):c);
     code.textContent=cards[j].inks[0];
-  });
+    yield j+1;
+  }
   }finally{previewWeights=null}
   refreshBoard();refreshEditor();inspect();drawHero();
 }
@@ -1244,7 +1246,12 @@ el('make').onclick=async()=>{
  try{
   progress(0,'Preparing colourways...');await frame();
   // Render actual colourways first, then give the visual story time to be seen.
-  progress(5,'Checking colour selections...');await frame();render();animateBoard();
+  progress(5,'Checking colour selections...');await frame();
+  for(const completed of renderSteps()){
+   progress(5+Math.round(completed/16*83),'Rendering matching '+completed+' of 16');
+   await new Promise(requestAnimationFrame);
+  }
+  animateBoard();
   progress(90,'Colourways rendered');await frame();
   await frame();
   progress(100,'All 16 colourways ready ✓');await new Promise(resolve=>setTimeout(resolve,350));
@@ -2771,7 +2778,9 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
 </script><script>
 (function(){
 const g=id=>document.getElementById(id),home=g('easyHome'),style=g('homeStyle'),generate=g('homeGenerate');
-let manual=false,chosen=[],count=1,generating=false;
+let manual=false,chosen=[],count=1,generating=false,pending=false;
+function setPending(value){pending=value;document.documentElement.classList.toggle('manualPending',value);if(value){if(g('hero').hidden)openHero();g('viewOriginal').click();}}
+function markPending(){if(manual)setPending(true);}
 function missing(){return Array.from({length:count},(_,i)=>chosen[i]).filter(v=>v==null).length;}
 function updateGenerate(){generate.disabled=generating||(manual&&missing()>0);}
 const panel=document.createElement('div');panel.style.cssText='grid-column:1/-1;display:grid;gap:8px';
@@ -2791,11 +2800,11 @@ function startHomePick(i){
 }
 function refresh(){updateGenerate();g('simpleManual').hidden=!manual;g('simplePicks').replaceChildren();if(!manual)return;for(let i=0;i<count;i++){const b=document.createElement('button');b.type='button';const colour=chosen[i]==null?null:hex(chosen[i]);const swatch=document.createElement('span'),label=document.createElement('span'),caption=document.createElement('span');swatch.className='swatch';swatch.style.setProperty('background-color',colour||'transparent','important');swatch.style.border='1px solid var(--home-border,#929292)';swatch.setAttribute('aria-hidden','true');label.textContent='Colour '+(i+1);caption.className='manualPickCaption';caption.textContent=colour||'Pick colour';b.setAttribute('aria-label',label.textContent+(colour?' picked '+colour+', tap to change':', pick colour'));b.append(swatch,label,caption);b.onclick=e=>{e.preventDefault();e.stopPropagation();startHomePick(i);};g('simplePicks').append(b)}}
 function setup(){g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(count);if(['Smart Botanical','Mono'].includes(g('mood').value))g('mood').value='Dark Rich Market';layerPicks=Array.from({length:count},(_,i)=>chosen[i]??null);syncPicks();for(let i=0;i<count;i++)g('lock'+i).checked=false;}
-g('simpleMode').onchange=()=>{manual=g('simpleMode').value==='manual';chosen=[];armRolePicker(false);closePickerNotice();if(manual)setup();refresh();};
-g('simpleCount').onchange=()=>{count=Number(g('simpleCount').value);chosen=chosen.slice(0,count);armRolePicker(false);closePickerNotice();setup();refresh();};
-assignRoleColour=function(k){if(!manual||!pickingRole)return oldAssign(k);if(chosen.some((v,i)=>v===k&&i!==activeRole)){g('simpleHint').textContent='Already selected. Pick another colour.';return;}chosen[activeRole]=k;setup();armRolePicker(false);closePickerNotice();refresh();g('simpleHint').textContent='Colour '+(activeRole+1)+' selected: '+hex(k)+'. '+(missing()?'Pick the next colour.':'Ready to generate.');home.scrollIntoView({block:'start'});};
-g('upload').addEventListener('change',()=>{chosen=[];closePickerNotice();refresh();});
-generate.onclick=async function(){if(!manual)return oldGenerate.call(this);if(generating||missing()||g('make').disabled)return;setup();generating=true;updateGenerate();g('homeStatus').textContent='Generating matchings…';try{await g('make').onclick({manualMatching:true});g('homeStatus').textContent='16 matchings ready';}catch(e){g('homeStatus').textContent='Matching failed: '+e.message;}finally{generating=false;updateGenerate();}};
+g('simpleMode').onchange=()=>{manual=g('simpleMode').value==='manual';chosen=[];armRolePicker(false);closePickerNotice();if(manual){setup();markPending();}else setPending(false);refresh();};
+g('simpleCount').onchange=()=>{count=Number(g('simpleCount').value);chosen=chosen.slice(0,count);armRolePicker(false);closePickerNotice();setup();markPending();refresh();};
+assignRoleColour=function(k){if(!manual||!pickingRole)return oldAssign(k);if(chosen.some((v,i)=>v===k&&i!==activeRole)){g('simpleHint').textContent='Already selected. Pick another colour.';return;}chosen[activeRole]=k;setup();armRolePicker(false);closePickerNotice();markPending();refresh();g('simpleHint').textContent='Colour '+(activeRole+1)+' selected: '+hex(k)+'. '+(missing()?'Pick the next colour.':'Ready to generate.');home.scrollIntoView({block:'start'});};
+g('upload').addEventListener('change',()=>{chosen=[];closePickerNotice();markPending();refresh();});
+generate.onclick=async function(){if(!manual)return oldGenerate.call(this);if(generating||missing()||g('make').disabled)return;setup();generating=true;updateGenerate();g('homeStatus').textContent='Generating matchings…';try{await g('make').onclick({manualMatching:true});setPending(false);g('viewMatching').click();g('homeStatus').textContent='16 matchings ready';}catch(e){g('homeStatus').textContent='Matching failed: '+e.message;}finally{generating=false;updateGenerate();}};
 refresh();
 })();
 </script><style>
@@ -2835,6 +2844,7 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
 </style><script>
 (()=>{const root=document.documentElement;root.style.removeProperty('color-scheme');const select=document.getElementById('studioTheme');select.replaceChildren(new Option('Light','premium'),new Option('Dark','amoled'));const bar=document.createElement('div');bar.id='themeSwitch';bar.setAttribute('aria-label','Website theme');for(const [v,t] of [['premium','☀ Light'],['amoled','☾ Dark']]){const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.theme=v;b.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change',{bubbles:true}))};bar.append(b)}const top=document.getElementById('altafTopBrand');if(top)top.after(bar);else document.body.prepend(bar);function sync(){for(const b of bar.children)b.setAttribute('aria-pressed',String(b.dataset.theme===root.dataset.studioTheme))}new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-studio-theme']});let saved='premium';try{saved=localStorage.getItem('altaf-studio-theme')||'premium'}catch{}select.value=saved==='amoled'?'amoled':'premium';select.dispatchEvent(new Event('change',{bubbles:true}));sync()})();
 </script><style id="exportThemeContrast">
+html.manualPending :is(#fit,#cardView,#viewCompare,#viewMatching,#split,#swatches,#prevMatching,#nextMatching,#matchingPosition,#heroMatch,#seam){display:none!important}
 #easyHome #homeGenerate:disabled{opacity:.5;cursor:not-allowed}#easyHome .manualPickCaption{margin-left:auto;font-size:14px;font-variant-numeric:tabular-nums}
 html[data-studio-theme] #altafExportDialog{background:var(--home-bg)!important;color:var(--home-text)!important;border-color:var(--home-border)!important;color-scheme:inherit!important}
 html[data-studio-theme] #altafExportDialog :is(p,label,small,span){color:var(--home-muted)!important}
