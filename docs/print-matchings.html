@@ -2038,7 +2038,13 @@ for(const [id,value] of [['viewOriginal',100],['viewCompare',50],['viewMatching'
   el(id).onclick=()=>{el('split').value=value;updateSplit()};
 }
 el('heroView').onclick=openHero;el('split').oninput=updateSplit;
-function stepMatching(delta){const list=el('swatches').children;if(list.length)list[(activeMatching+delta+list.length)%list.length].click()}
+function revealActiveThumbnail(){
+ const strip=el('swatches'),active=strip.children[activeMatching];if(!active||strip.scrollWidth<=strip.clientWidth)return;
+ const row=strip.getBoundingClientRect(),item=active.getBoundingClientRect(),left=row.left+strip.clientLeft,right=left+strip.clientWidth;
+ if(item.left<left)strip.scrollLeft-=Math.ceil(left-item.left+5);
+ else if(item.right>right)strip.scrollLeft+=Math.ceil(item.right-right+5);
+}
+function stepMatching(delta){const list=el('swatches').children;if(list.length){list[(activeMatching+delta+list.length)%list.length].click();revealActiveThumbnail();}}
 el('prevMatching').onclick=()=>stepMatching(-1);
 el('nextMatching').onclick=()=>stepMatching(1);
 document.addEventListener('keydown',e=>{if(el('hero').hidden||!e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable],dialog')||!['ArrowLeft','ArrowRight'].includes(e.key)||document.querySelector('dialog[open]'))return;e.preventDefault();stepMatching(e.key==='ArrowLeft'?-1:1)});
@@ -2920,7 +2926,7 @@ html.pcWorkspace #pcPreviewBar{position:sticky;top:0;z-index:3;display:flex;alig
 html.pcWorkspace #pcPreviewMeta{font-size:13px;font-weight:600}
 html.pcWorkspace #pcPickerHint{font-size:13px;color:var(--home-muted)}
 html.pcWorkspace #pcExport{margin-left:auto;min-height:34px}
-html.pcWorkspace #hero #stage{min-height:0}html.pcWorkspace #swatches{display:flex!important;overflow-x:auto!important;max-height:108px!important;gap:7px;overscroll-behavior-x:contain;scrollbar-width:thin}
+html.pcWorkspace #hero #stage{min-height:0}html.pcWorkspace #swatches{display:flex!important;overflow-x:auto!important;overflow-y:hidden!important;touch-action:pan-x;-webkit-overflow-scrolling:touch;max-height:108px!important;gap:7px;overscroll-behavior-x:contain;scrollbar-width:thin}
 html.pcWorkspace #swatches button{flex:0 0 109px;min-width:109px;min-height:0}
 html.pcWorkspace #swatches canvas{width:100%!important;height:57px!important}
 
