@@ -2277,24 +2277,35 @@ function detectStudioColours(sorted,max=16){
 }
 function makeSmartGroups(){return Array.from({length:16},(_,i)=>({mode:i===0?'solid':'range',auto:true,tol:25,plus:[],minus:[]}))}
 let smartGroups=makeSmartGroups(),smartPickMode='replace';
+const botanicalLabCache=new Map();
+function botanicalLab(k){
+ if(botanicalLabCache.has(k))return botanicalLabCache.get(k);
+ const lin=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};
+ const r=lin(k>>16),g=lin(k>>8&255),b=lin(k&255),f=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;
+ const x=f((.4124564*r+.3575761*g+.1804375*b)/.95047),y=f(.2126729*r+.7151522*g+.072175*b),z=f((.0193339*r+.119192*g+.9503041*b)/1.08883);
+ const v=[116*y-16,500*(x-y),200*(y-z)];if(botanicalLabCache.size<262144)botanicalLabCache.set(k,v);return v;
+}
+function botanicalRGB(L,a,b){
+ L=Math.max(0,Math.min(100,L));
+ const inv=v=>v>.206893?v*v*v:(v-16/116)/7.787;
+ const rgb=t=>{const y=(L+16)/116,x=.95047*inv(y+a*t/500),z=1.08883*inv(y-b*t/200),Y=inv(y);return [3.2404542*x-1.5371385*Y-.4985314*z,-.969266*x+1.8760108*Y+.041556*z,.0556434*x-.2040259*Y+1.0572252*z]};
+ let v=rgb(1);if(v.some(x=>x<-.00001||x>1.00001)){let lo=0,hi=1;for(let i=0;i<10;i++){const m=(lo+hi)/2;if(rgb(m).every(x=>x>=0&&x<=1))lo=m;else hi=m}v=rgb(lo)}
+ return v.reduce((n,x)=>n*256+Math.round(255*Math.max(0,Math.min(1,x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055))),0);
+}
 function softBotanical(pixel,from,to){
- // Natural shade preservation: continuous anchor displacement, gamut compression without channel clipping.
- const p=[pixel>>16,pixel>>8&255,pixel&255],lum=v=>.2126*v[0]+.7152*v[1]+.0722*v[2];
- let sum=0,delta=[0,0,0];
+ const p=botanicalLab(pixel),pc=Math.hypot(p[1],p[2]);let sum=0,L=0,A=0,B=0;
  for(let i=0;i<from.length;i++){
-  const a=from[i];if(a==null)continue;const t=to[i]??a;if(pixel===a)return t;
-  const x=[a>>16,a>>8&255,a&255],y=[t>>16,t>>8&255,t&255];
-  const d=p.reduce((n,v,j)=>n+(v-x[j])**2,0);
-  const w=1/Math.pow(d,1.35);
-  sum+=w;for(let j=0;j<3;j++)delta[j]+=w*(y[j]-x[j]);
+ const k=from[i];if(k==null)continue;const target=to[i]??k;if(pixel===k)return target;
+ const q=botanicalLab(k),t=botanicalLab(target),qc=Math.hypot(q[1],q[2]),tc=Math.hypot(t[1],t[2]);
+ const d=(p[0]-q[0])**2*.38+(p[1]-q[1])**2+(p[2]-q[2])**2;
+ const w=1/(d*d+1);
+ const dl=p[0]-q[0],light=t[0]+dl*(dl>0?Math.min(1,(100-t[0])/Math.max(8,100-q[0])):Math.min(1,t[0]/Math.max(8,q[0])));
+ let aa,bb;
+ if(qc>8&&pc>3){const angle=Math.atan2(t[2],t[1])-Math.atan2(q[2],q[1]),scale=Math.min(2,tc/qc);aa=(p[1]*Math.cos(angle)-p[2]*Math.sin(angle))*scale;bb=(p[1]*Math.sin(angle)+p[2]*Math.cos(angle))*scale;}
+ else{aa=t[1]+(p[1]-q[1])*.35;bb=t[2]+(p[2]-q[2])*.35;}
+ sum+=w;L+=w*light;A+=w*aa;B+=w*bb;
  }
- if(!sum)return pixel;
- const v=p.map((x,j)=>x+delta[j]/sum);
- const L=Math.max(0,Math.min(255,lum(v)));
- let scale=1;
- for(const x of v){const c=x-lum(v);if(c>0)scale=Math.min(scale,(255-L)/c);else if(c<0)scale=Math.min(scale,-L/c);}
- const rgb=v.map(x=>Math.max(0,Math.min(255,Math.round(L+(x-lum(v))*scale))));
- return rgb[0]*65536+rgb[1]*256+rgb[2];
+ return sum?botanicalRGB(L/sum,A/sum,B/sum):pixel;
 }
 function softBotanicalActive(){return botanicalActive()&&smartGroups.slice(0,pickCount()).every(g=>!g.plus.length&&!g.minus.length)}
 function botanicalActive(){return el('mood').value==='Smart Botanical'&&el('method').value==='full'&&!manualActive()}
