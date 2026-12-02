@@ -1863,12 +1863,13 @@ async function saveSingleRaster(format){
  const status=el('rasterStatus');try{
  if(tiffSource)throw Error('For TIFF originals use the existing full-size TIFF export controls.');
  if(!originalPhoto||!cards[activeMatching]?.inks)throw Error('Upload a JPG or PNG first.');
- const mode=el('method').value;if(mode!=='full'&&el('area').value==='one')throw Error('Connected-area full-size raster export is not supported yet.');
+ const mode=el('method').value;
  const index=activeMatching,canvas=document.createElement('canvas');canvas.width=originalPhoto.naturalWidth;canvas.height=originalPhoto.naturalHeight;
  const g=canvas.getContext('2d');g.drawImage(originalPhoto,0,0);const img=g.getImageData(0,0,canvas.width,canvas.height),d=img.data;
  const values=cards[index].inks.map((c,i)=>el('lock'+i).checked||sources[i]==null?null:parseInt(c.slice(1),16)),tol=Number(el('tolerance').value),smart=smartRangeActive(),contrast=el('mood').value==='Contrast',classify=contrast&&!smart?contrastClassifier(sources,tol,slotTolerance):null,ramp=el('mood').value==='Mono'&&!smart?monoRamp(parseInt(cards[index].inks[0].slice(1),16)):null,cache=new Map();
  const ink=Number(el('pick').value),groundTarget=parseInt(cards[index].inks[0].slice(1),16),rule=mode==='range'?buildRange():null;
- for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const k=key(d,i);if(mode!=='full'){if(rule?rule.accepts(k):Math.abs((k>>16)-(ink>>16))<=tol&&Math.abs((k>>8&255)-(ink>>8&255))<=tol&&Math.abs((k&255)-(ink&255))<=tol){const v=rule?rangeTint(k,ink,groundTarget):detailColour(k,ink,groundTarget);d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}continue}let v;if(cache.has(k))v=cache.get(k);else if(softBotanicalActive()){v=softBotanical(k,sources,values);if(cache.size<1048576)cache.set(k,v)}else{const role=smart?smartClassify(k,sources):classify?classify(k):nearestInk(k,sources,tol,slotTolerance),edge=smart&&role<0?smartEdgeMix(k,sources):null,target=values[role];v=edge?smartOutput(k,sources,values,edge):target==null?(role<0&&ramp?monoShade(k,ramp):k):smart?smartTint(k,sources[role],target,role,sources,values):contrast?rangeTint(k,sources[role],target):detailColour(k,sources[role],target);if(cache.size<1048576)cache.set(k,v)}d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}
+ const connected=mode!=='full'&&!rule&&el('area').value==='one'?selection():null, gated=!!rule||!!connected;
+ for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const k=key(d,i);if(mode!=='full'){const p=i/4,x=gated?Math.floor((p%canvas.width+.5)*source.width/canvas.width):0,y=gated?Math.floor((Math.floor(p/canvas.width)+.5)*source.height/canvas.height):0;if(rule?rule.inside(x,y)&&rule.accepts(k):(!connected||connected[y*source.width+x])&&Math.abs((k>>16)-(ink>>16))<=tol&&Math.abs((k>>8&255)-(ink>>8&255))<=tol&&Math.abs((k&255)-(ink&255))<=tol){const v=rule?rangeTint(k,ink,groundTarget):detailColour(k,ink,groundTarget);d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}continue}let v;if(cache.has(k))v=cache.get(k);else if(softBotanicalActive()){v=softBotanical(k,sources,values);if(cache.size<1048576)cache.set(k,v)}else{const role=smart?smartClassify(k,sources):classify?classify(k):nearestInk(k,sources,tol,slotTolerance),edge=smart&&role<0?smartEdgeMix(k,sources):null,target=values[role];v=edge?smartOutput(k,sources,values,edge):target==null?(role<0&&ramp?monoShade(k,ramp):k):smart?smartTint(k,sources[role],target,role,sources,values):contrast?rangeTint(k,sources[role],target):detailColour(k,sources[role],target);if(cache.size<1048576)cache.set(k,v)}d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}
  g.putImageData(img,0,0);let blob=format==='tif'?new Blob(rasterTiffParts(img),{type:'image/tiff'}):await new Promise(resolve=>canvas.toBlob(resolve,format==='jpg'?'image/jpeg':'image/png',.98));if(!blob)throw Error('Image encoding failed');if(format==='png')blob=await png300(blob);
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(el('design').value.trim()||'Altaf')+'-M'+(index+1)+'.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);status.textContent='Export prepared: '+canvas.width+' × '+canvas.height+' px · M'+(index+1);
  }catch(e){status.textContent=e.message}
@@ -2898,8 +2899,27 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
  const meta=document.createElement('span');meta.id='pcPreviewMeta';
  const hint=document.createElement('small');hint.id='pcPickerHint';hint.setAttribute('role','status');
  const exportButton=document.createElement('button');exportButton.id='pcExport';exportButton.type='button';exportButton.textContent='Export matching';
- exportButton.onclick=()=>{const dialog=g('altafExportDialog');if(!dialog.open)dialog.showModal();};
- bar.append(meta,hint,exportButton);g('results').prepend(bar);
+ exportButton.textContent='More formats';
+ const actions=document.createElement('div');actions.className='previewExportActions';
+ const quick=document.createElement('button');quick.id='previewDownload';quick.type='button';
+ const feedback=document.createElement('small');feedback.id='previewDownloadStatus';feedback.setAttribute('role','status');feedback.hidden=true;
+ const dialog=g('altafExportDialog');
+ exportButton.onclick=()=>{if(tiffSource)g('tiffIndex').value=String(activeMatching);if(!dialog.open)dialog.showModal();};
+ let downloading=false;
+ quick.onclick=async()=>{
+  if(downloading||!cards[activeMatching]?.inks?.length)return;
+  const label='M'+(activeMatching+1),tiff=!!tiffSource;
+  downloading=true;quick.disabled=true;feedback.hidden=false;
+  feedback.textContent='Preparing '+label+'…';
+  try{
+   const status=g(tiff?'tiffMsg':'rasterStatus');status.textContent='';
+   if(tiff){g('tiffIndex').value=String(activeMatching);await g('saveTiff').onclick();}
+   else await saveSingleRaster('png');
+   feedback.textContent=status.textContent||'Download did not finish. Please try again.';
+  }catch(error){feedback.textContent='Download failed: '+error.message;}
+  finally{downloading=false;metaText();}
+ };
+ actions.append(quick,exportButton);bar.append(meta,hint,actions,feedback);g('results').prepend(bar);
  const pc=matchMedia('(min-width: 960px)');
  function size(){
    if(!pc.matches)return;const y=layout.getBoundingClientRect().top;
@@ -2911,9 +2931,12 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
   const match=g('matchingPosition').textContent.trim();
   meta.textContent=w&&h?w+' × '+h+' px · '+type+(match?' · '+match:''):'';
   if(!pickingRole)hint.textContent='';
+  const label='Download M'+(activeMatching+1)+(tiffSource?' TIFF':' PNG');
+  if(quick.textContent!==label)quick.textContent=label;
+  quick.disabled=downloading||!cards[activeMatching]?.inks?.length;
  }
  function sync(){
-  root.classList.toggle('pcWorkspace',pc.matches);bar.hidden=!pc.matches;
+  root.classList.toggle('pcWorkspace',pc.matches);bar.hidden=false;
   if(pc.matches&&home.parentElement!==aside)aside.prepend(home);
   if(!pc.matches&&home.parentElement!==center)origin.after(home);
   size();metaText();
@@ -2935,6 +2958,14 @@ html.pcWorkspace #easyHome .modeTiles button{min-height:45px!important;gap:3px!i
 html.pcWorkspace #manualControlsMount{padding:0!important;min-height:0}
 html.pcWorkspace #manualControlsMount .frame:has(#source){max-width:265px}
 #pcPreviewBar[hidden]{display:none!important}
+#pcPreviewBar{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:7px 8px;background:var(--home-bg);border:1px solid var(--home-border);border-radius:10px;margin:0 0 7px}
+#pcPreviewMeta{color:var(--home-text);font-size:12px;font-weight:600}
+#pcPreviewBar .previewExportActions{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-left:auto}
+#pcPreviewBar .previewExportActions button{min-height:42px;font-size:.84rem;white-space:nowrap;padding:6px 10px}
+#pcPreviewBar #previewDownload{background:#176b62!important;border-color:#176b62!important;color:#fff!important;font-weight:700}
+#pcPreviewBar #previewDownloadStatus{flex:1 0 100%;font-size:12px;overflow-wrap:anywhere;color:var(--home-text)}
+@media(max-width:520px){#pcPreviewBar .previewExportActions{margin-left:0;flex:1 0 100%}#pcPreviewBar .previewExportActions button{flex:1 0 auto}}
+
 html.pcWorkspace #pcPreviewBar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:5px 8px;background:var(--home-bg);border:1px solid var(--home-border);border-radius:10px;margin-bottom:5px}
 html.pcWorkspace #pcPreviewMeta{font-size:13px;font-weight:600}
 html.pcWorkspace #pcPickerHint{font-size:13px;color:var(--home-muted)}
