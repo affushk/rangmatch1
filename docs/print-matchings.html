@@ -430,11 +430,21 @@ function assignRoleColour(k){
   render();
 }
 function pickPreviewRole(e){
-  const canvas=el('heroOrig'),r=canvas.getBoundingClientRect();
-  const x=Math.floor((e.clientX-r.left)*canvas.width/r.width),y=Math.floor((e.clientY-r.top)*canvas.height/r.height);
-  if(x<0||y<0||x>=canvas.width||y>=canvas.height)return;
-  const pixel=canvas.getContext('2d').getImageData(x,y,1,1).data;
+  const point=imagePoint(e),file=tiffSource,master=originalPhoto||source;
+  if(point.x<0||point.y<0||point.x>=1||point.y>=1)return;
+  const w=file?.w||master.naturalWidth||master.width,h=file?.h||master.naturalHeight||master.height;
+  const x=Math.min(w-1,Math.floor(point.x*w)),y=Math.min(h-1,Math.floor(point.y*h));
+  if(file){
+    const step=file.depth/8,p=file.offsets[Math.floor(y/file.rows)]+(y%file.rows*w+x)*3*step,v=new DataView(file.bytes.buffer);
+    let colour=0;for(let c=0;c<3;c++)colour=colour*256+(step===1?file.bytes[p+c]:Math.round(v.getUint16(p+2*c,file.little)/257));
+    assignRoleColour(colour);return;
+  }
+  const sample=document.createElement('canvas');sample.width=sample.height=1;
+  const g=sample.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;
+  g.drawImage(master,x,y,1,1,0,0,1,1);
+  const pixel=g.getImageData(0,0,1,1).data;
   if(pixel[3])assignRoleColour(key(pixel,0));
+  else el('pickHint').textContent='Transparent pixel: choose a visible colour.';
 }
 // Studio colourways. Each theme runs from a pale ground to deep and vivid inks.
 const themes=[
