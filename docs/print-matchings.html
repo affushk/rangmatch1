@@ -1941,6 +1941,7 @@ function updateSplit(){
   el('seam').hidden=value===0||value===100;
   el('heroMatch').style.clipPath='inset(0 0 0 '+split+')';el('seam').style.left=split;
 }
+function studioPreviewHeight(){const base=Math.floor(innerHeight*(innerWidth<=700?.53:.63));return document.documentElement.classList.contains('pcWorkspace')?Math.max(182,Math.min(base,(document.querySelector('.layout').clientHeight||innerHeight)-365)):base;}
 function drawHero(skipThumbnails=false){
   if(el('hero').hidden||!cards[activeMatching].inks)return;
   const left=el('heroOrig'),right=el('heroMatch'),card=cards[activeMatching],file=tiffSource;
@@ -1950,7 +1951,7 @@ function drawHero(skipThumbnails=false){
     left.width=right.width=source.width;left.height=right.height=source.height;
     left.getContext('2d').drawImage(source,0,0);right.getContext('2d').drawImage(card.canvas,0,0);
   }else{
-    const viewW=Math.max(1,el('stage').clientWidth),viewH=Math.max(1,Math.floor(innerHeight*(innerWidth<=700?.53:.63)));
+    const viewW=Math.max(1,el('stage').clientWidth),viewH=Math.max(1,studioPreviewHeight());
     const scale=Math.min(1,2*viewW/w,2*viewH/h,Math.sqrt((el('smartStudio').checked?450000:2400000)/(w*h)));
     const fit=Math.min(viewW/w,viewH/h,1);
     const displayScale=zoomLevel?Math.max(fit,zoomLevel/100):fit;
@@ -2006,7 +2007,7 @@ function drawHero(skipThumbnails=false){
     right.getContext('2d').putImageData(img,0,0);
   }
   for(const canvas of [left,right])canvas.style.imageRendering=el('nativeZoomPixels').checked?'pixelated':'auto';
-  const maxHeight=innerHeight*(innerWidth<=700?.53:.63);
+  const maxHeight=studioPreviewHeight();
   el('pair').style.width=Math.min(el('stage').clientWidth,maxHeight*left.width/left.height,zoomPoint?visibleCrop.w*w*Math.max(Math.min(el('stage').clientWidth/w,maxHeight/h,1),zoomLevel/100):Infinity)+'px';
   el('zoomLevel').value=zoomLevel;
   el('zoomReadout').textContent=zoomLevel?Math.round(zoomLevel)+'%':'Fit';
@@ -2919,7 +2920,7 @@ html.pcWorkspace #pcPreviewBar{position:sticky;top:0;z-index:3;display:flex;alig
 html.pcWorkspace #pcPreviewMeta{font-size:13px;font-weight:600}
 html.pcWorkspace #pcPickerHint{font-size:13px;color:var(--home-muted)}
 html.pcWorkspace #pcExport{margin-left:auto;min-height:34px}
-html.pcWorkspace #swatches{display:flex!important;overflow-x:auto!important;max-height:108px!important;gap:7px;overscroll-behavior-x:contain;scrollbar-width:thin}
+html.pcWorkspace #hero #stage{min-height:0}html.pcWorkspace #swatches{display:flex!important;overflow-x:auto!important;max-height:108px!important;gap:7px;overscroll-behavior-x:contain;scrollbar-width:thin}
 html.pcWorkspace #swatches button{flex:0 0 109px;min-width:109px;min-height:0}
 html.pcWorkspace #swatches canvas{width:100%!important;height:57px!important}
 
