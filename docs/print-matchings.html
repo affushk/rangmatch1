@@ -239,6 +239,7 @@ html[data-studio-theme="royalblack"] #matchingProgress{background:radial-gradien
 const el=id=>document.getElementById(id),source=el('source'),ctx=source.getContext('2d',{willReadFrequently:true});
 const palettes={};
 let original,seed=0,counts=new Map(),cards=[],ticket=0;
+let homeExact=false,detectedHomeColours=[];
 const key=(d,i)=>(d[i]*65536+d[i+1]*256+d[i+2]),hex=k=>'#'+k.toString(16).padStart(6,'0').toUpperCase();
 let floralMaster=null;
 async function sample(){
@@ -250,7 +251,7 @@ async function sample(){
   await image.decode();if(ticket)return;
   floralMaster=originalPhoto=image;source.width=640;source.height=360;ctx.drawImage(image,0,0,640,360);
 }
-function init(autoFamily=false){smartGroups=makeSmartGroups();smartPickMode='replace';armRolePicker(false);zoomPoint=null;zoomLevel=0;setZoomTool(false);el('split').value=100;original=ctx.getImageData(0,0,source.width,source.height);counts=new Map();const d=original.data;for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;let k=key(d,i);if(!counts.has(k))counts.set(k,{n:0,i:i/4});counts.get(k).n++}
+function init(autoFamily=false){homeExact=false;smartGroups=makeSmartGroups();smartPickMode='replace';armRolePicker(false);zoomPoint=null;zoomLevel=0;setZoomTool(false);el('split').value=100;original=ctx.getImageData(0,0,source.width,source.height);counts=new Map();const d=original.data;for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;let k=key(d,i);if(!counts.has(k))counts.set(k,{n:0,i:i/4});counts.get(k).n++}
 let sorted=[...counts].sort((a,b)=>b[1].n-a[1].n);el('pick').replaceChildren(...sorted.slice(0,24).map(([k])=>new Option(hex(k),k)));seed=sorted[0]?.[1].i??0;
   if(autoFamily&&sorted.length){
     // Dominant fabric ground colour decides the default family; no user palette is modified.
@@ -266,7 +267,7 @@ let sorted=[...counts].sort((a,b)=>b[1].n-a[1].n);el('pick').replaceChildren(...
   sources=detected.map(v=>v.ink);
   smartGroups=makeSmartGroups();detected.forEach((v,i)=>Object.assign(smartGroups[i],{mode:v.mode,auto:true,tol:v.tol,detectedTol:v.tol}));
   if(floralMaster&&originalPhoto===floralMaster){sources=[0x064B55,0xB52360,0x4F793D,0xC89838,0xEFC1A0];}
-  monoPicks=sources.slice(0,3);layerPicks=sources.slice();el('slotCount').value=String(Math.max(1,sources.length));if(floralMaster&&originalPhoto===floralMaster){el('mood').value='Dark Rich Market';el('method').value='full';el('split').value=0}syncPicks();
+  detectedHomeColours=sources.slice();monoPicks=sources.slice(0,3);layerPicks=sources.slice();el('slotCount').value=String(Math.max(1,sources.length));if(floralMaster&&originalPhoto===floralMaster){el('mood').value='Dark Rich Market';el('method').value='full';el('split').value=0}syncPicks();
   activeRole=0;
   roles.forEach((_,i)=>el('lock'+i).checked=false);
   if(tiffSource?.layers?.length){autoSelectLayers();el('manualLayerMode').checked=false;el('method').value='full';}
@@ -723,6 +724,7 @@ function contrastClassifier(inks,tolerance,overrides){
   };
 }
 function nearestInk(pixel,colours,tolerance,overrides){
+  if(homeExact)return colours.indexOf(pixel);
   if(smartRangeActive())return smartClassify(pixel,colours);
   let best=Infinity,winner=-1;
   for(let i=0;i<colours.length;i++){
@@ -733,7 +735,7 @@ function nearestInk(pixel,colours,tolerance,overrides){
   return winner;
 }
 function roleMap(data,colours,tolerance,contrast=false,overrides=null){
-  const classify=contrast&&!smartRangeActive()?contrastClassifier(colours,tolerance,overrides):null;
+  const classify=contrast&&!homeExact&&!smartRangeActive()?contrastClassifier(colours,tolerance,overrides):null;
   const map=new Uint8Array(data.length/4),cache=new Map();
   for(let i=0;i<map.length;i++){
     if(!data[i*4+3])continue;
@@ -2315,8 +2317,8 @@ function softBotanical(pixel,from,to){
  return sum?botanicalRGB(L/sum,A/sum,B/sum):pixel;
 }
 function softBotanicalActive(){return botanicalActive()&&smartGroups.slice(0,pickCount()).every(g=>!g.plus.length&&!g.minus.length)}
-function botanicalActive(){return el('mood').value==='Smart Botanical'&&el('method').value==='full'&&!manualActive()}
-function smartRangeActive(){return (el('smartRange').checked||botanicalActive())&&el('method').value==='full'&&!manualActive()}
+function botanicalActive(){return !homeExact&&el('mood').value==='Smart Botanical'&&el('method').value==='full'&&!manualActive()}
+function smartRangeActive(){return !homeExact&&(el('smartRange').checked||botanicalActive())&&el('method').value==='full'&&!manualActive()}
 function smartLimit(g){return g.auto?(g.detectedTol??25):g.tol}
 function smartBaseClassify(pixel,colours){
  let winner=-1,best=Infinity;
@@ -2769,7 +2771,7 @@ input.onchange=async function(event){
   return false;
  }
 };
-function advanced(){const panel=g('easyAdvancedPanel');if(panel.hidden)g('easyAdvanced').click();const rail=document.querySelector('[data-cmd="layers"]');if(rail)rail.click();else g('mobileTools').click();inner.value='custom';style.value='custom';}
+function advanced(){homeExact=false;document.documentElement.classList.remove('manualPending');const panel=g('easyAdvancedPanel');if(panel.hidden)g('easyAdvanced').click();const rail=document.querySelector('[data-cmd="layers"]');if(rail)rail.click();else g('mobileTools').click();inner.value='custom';style.value='custom';}
 g('homeAdvanced').onclick=advanced;
 style.onchange=()=>{inner.value=style.value;inner.dispatchEvent(new Event('change'));if(style.value==='custom')advanced();};
 inner.addEventListener('change',()=>{style.value=inner.value;});
@@ -2799,12 +2801,12 @@ function startHomePick(i){
  g('simpleHint').textContent=pickerNotice.textContent;g('hero').scrollIntoView({block:'start'});
 }
 function refresh(){updateGenerate();g('simpleManual').hidden=!manual;g('simplePicks').replaceChildren();if(!manual)return;for(let i=0;i<count;i++){const b=document.createElement('button');b.type='button';const colour=chosen[i]==null?null:hex(chosen[i]);const swatch=document.createElement('span'),label=document.createElement('span'),caption=document.createElement('span');swatch.className='swatch';swatch.style.setProperty('background-color',colour||'transparent','important');swatch.style.border='1px solid var(--home-border,#929292)';swatch.setAttribute('aria-hidden','true');label.textContent='Colour '+(i+1);caption.className='manualPickCaption';caption.textContent=colour||'Pick colour';b.setAttribute('aria-label',label.textContent+(colour?' picked '+colour+', tap to change':', pick colour'));b.append(swatch,label,caption);b.onclick=e=>{e.preventDefault();e.stopPropagation();startHomePick(i);};g('simplePicks').append(b)}}
-function setup(){g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(count);if(['Smart Botanical','Mono'].includes(g('mood').value))g('mood').value='Dark Rich Market';layerPicks=Array.from({length:count},(_,i)=>chosen[i]??null);syncPicks();for(let i=0;i<count;i++)g('lock'+i).checked=false;}
-g('simpleMode').onchange=()=>{manual=g('simpleMode').value==='manual';chosen=[];armRolePicker(false);closePickerNotice();if(manual){setup();markPending();}else setPending(false);refresh();};
+function setup(){homeExact=true;g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(count);if(['Smart Botanical','Mono','Contrast'].includes(g('mood').value))g('mood').value='Dark Rich Market';layerPicks=Array.from({length:count},(_,i)=>chosen[i]??null);syncPicks();for(let i=0;i<count;i++)g('lock'+i).checked=false;}
+g('simpleMode').onchange=()=>{manual=g('simpleMode').value==='manual';chosen=[];armRolePicker(false);closePickerNotice();if(manual){setup();markPending();}else{homeExact=false;setPending(false);}refresh();};
 g('simpleCount').onchange=()=>{count=Number(g('simpleCount').value);chosen=chosen.slice(0,count);armRolePicker(false);closePickerNotice();setup();markPending();refresh();};
 assignRoleColour=function(k){if(!manual||!pickingRole)return oldAssign(k);if(chosen.some((v,i)=>v===k&&i!==activeRole)){g('simpleHint').textContent='Already selected. Pick another colour.';return;}chosen[activeRole]=k;setup();armRolePicker(false);closePickerNotice();markPending();refresh();g('simpleHint').textContent='Colour '+(activeRole+1)+' selected: '+hex(k)+'. '+(missing()?'Pick the next colour.':'Ready to generate.');home.scrollIntoView({block:'start'});};
 g('upload').addEventListener('change',()=>{chosen=[];closePickerNotice();markPending();refresh();});
-generate.onclick=async function(){if(!manual)return oldGenerate.call(this);if(generating||missing()||g('make').disabled)return;setup();generating=true;updateGenerate();g('homeStatus').textContent='Generating matchings…';try{await g('make').onclick({manualMatching:true});setPending(false);g('viewMatching').click();g('homeStatus').textContent='16 matchings ready';}catch(e){g('homeStatus').textContent='Matching failed: '+e.message;}finally{generating=false;updateGenerate();}};
+generate.onclick=async function(){if(!manual){homeExact=false;if(style.value!=='custom'&&detectedHomeColours.length){g('method').value='full';g('slotCount').value=String(detectedHomeColours.length);layerPicks=detectedHomeColours.slice();syncPicks();}return oldGenerate.call(this);}if(generating||missing()||g('make').disabled)return;setup();generating=true;updateGenerate();g('homeStatus').textContent='Generating matchings…';try{await g('make').onclick({manualMatching:true});setPending(false);g('viewMatching').click();g('homeStatus').textContent='16 matchings ready';}catch(e){g('homeStatus').textContent='Matching failed: '+e.message;}finally{generating=false;updateGenerate();}};
 refresh();
 })();
 </script><style>
@@ -2822,7 +2824,7 @@ tiles(m,'modeTiles',{manual:'⚒ Manual',auto:'✦ Automatic'});tiles(c,'countTi
 #easyHome label{font-size:17px!important;color:#fff!important;font-weight:500!important}#easyHome .countTiles{gap:6px!important;margin:12px 0!important}#easyHome .countTiles button{background:#242424!important;color:white!important;border:0!important;font-size:16px!important;min-height:42px!important}#easyHome .countTiles button[aria-pressed=true]{background:#dcece7!important;color:#176b63!important}
 #easyHome #simplePicks button{display:flex;align-items:center;gap:10px;background:transparent!important;border:0!important;padding:0!important;min-height:44px!important;color:white!important;font-size:17px!important}#easyHome #simplePicks button .swatch{width:38px;height:38px;border-radius:9px;flex:none}#easyHome #simplePicks button .pickLabel{margin-left:auto;font-size:14px;color:#aaa}
 </style><script>
-(()=>{const g=id=>document.getElementById(id),h=g('easyHome'),m=g('simpleMode');if(!h||!m)return;const head=h.querySelector('.easyHead');if(head){const small=head.querySelector('small');for(const n of head.childNodes)if(n.nodeType===3&&n.textContent.trim())n.textContent='ALTAF COLOURWAY LAB';if(small)small.textContent='Textile colour matching';}const u=h.querySelector('.uploadTile');if(u){u.replaceChildren();const icon=document.createElement('span');icon.textContent='⇧';icon.style.fontSize='30px';const title=document.createElement('span');title.textContent='Step 1 — Upload Design';const sub=document.createElement('small');sub.textContent='Choose your design file';sub.style.color='#aaa';u.append(icon,title,sub)}const tiles=h.querySelector('.modeTiles');if(tiles){const [a,b]=tiles.children;tiles.style.direction='ltr';b.style.order='-1';for(const [el,icon,label] of [[a,'✦','Automatic'],[b,'♢','Manual']]){el.replaceChildren();const i=document.createElement('span');i.textContent=icon;i.style.fontSize='23px';el.append(i,document.createTextNode(label))}}const counts=h.querySelector('.countTiles');if(counts){[...counts.children].slice(8).forEach(b=>b.hidden=true)}const picks=g('simplePicks');function decorate(){for(const b of picks.children){if(b.querySelector('.swatch'))continue;const text=b.textContent,match=text.match(/#[0-9a-f]{6}/i),sw=document.createElement('span'),label=document.createElement('span'),action=document.createElement('span');sw.className='swatch';sw.style.background=match?match[0]:'#353535';label.textContent=text.split(' · ')[0];action.className='pickLabel';action.textContent='♢ Pick colour';b.style.borderLeft='0';b.replaceChildren(sw,label,action)}}if(picks){new MutationObserver(decorate).observe(picks,{childList:true});decorate()}m.value='manual';m.dispatchEvent(new Event('change'));})();
+(()=>{const g=id=>document.getElementById(id),h=g('easyHome'),m=g('simpleMode');if(!h||!m)return;const head=h.querySelector('.easyHead');if(head){const small=head.querySelector('small');for(const n of head.childNodes)if(n.nodeType===3&&n.textContent.trim())n.textContent='ALTAF COLOURWAY LAB';if(small)small.textContent='Textile colour matching';}const u=h.querySelector('.uploadTile');if(u){u.replaceChildren();const icon=document.createElement('span');icon.textContent='⇧';icon.style.fontSize='30px';const title=document.createElement('span');title.textContent='Step 1 — Upload Design';const sub=document.createElement('small');sub.textContent='Choose your design file';sub.style.color='#aaa';u.append(icon,title,sub)}const tiles=h.querySelector('.modeTiles');if(tiles){const [a,b]=tiles.children;tiles.style.direction='ltr';b.style.order='-1';for(const [el,icon,label] of [[a,'✦','Automatic'],[b,'♢','Manual']]){el.replaceChildren();const i=document.createElement('span');i.textContent=icon;i.style.fontSize='23px';el.append(i,document.createTextNode(label))}}const counts=h.querySelector('.countTiles');if(counts){[...counts.children].slice(8).forEach(b=>b.hidden=true)}const picks=g('simplePicks');function decorate(){for(const b of picks.children){if(b.querySelector('.swatch'))continue;const text=b.textContent,match=text.match(/#[0-9a-f]{6}/i),sw=document.createElement('span'),label=document.createElement('span'),action=document.createElement('span');sw.className='swatch';sw.style.background=match?match[0]:'#353535';label.textContent=text.split(' · ')[0];action.className='pickLabel';action.textContent='♢ Pick colour';b.style.borderLeft='0';b.replaceChildren(sw,label,action)}}if(picks){new MutationObserver(decorate).observe(picks,{childList:true});decorate()}m.value='auto';m.dispatchEvent(new Event('change'));})();
 </script><style>
 #easyHome label,#easyHome label *:not(select),#easyHome .easyHead,#easyHome .easyHead *{color:#f5f5f5!important}#easyHome small,#easyHome #simpleHint,#easyHome .easyHead small{color:#bcbcbc!important}#easyHome .uploadTile small{color:#bcbcbc!important}#easyHome .modeTiles svg,#easyHome .uploadTile svg{width:30px;height:30px}#easyHome .pickLabel svg{width:19px;height:19px;vertical-align:middle;margin-right:6px}#easyHome .pickLabel{color:#bcbcbc!important}#easyHome #homeStyle{background:#252525!important;color:#fff!important}#easyHome .modeTiles button{border-color:#454545!important}#easyHome .modeTiles button[aria-pressed=true]{border-color:#9cc9be!important}
 </style><script>
