@@ -1974,6 +1974,7 @@ function drawHero(skipThumbnails=false){
     const tint=rangeRule||(full&&el('mood').value==='Contrast')?rangeTint:detailColour;
     const connected=!rangeRule&&!full&&scope<0&&el('area').value==='one'?selection():null;
     const manualPreviewPicks=manualActive()?manualSelected():[];
+    const softZoom=softBotanicalActive(),softValues=values.map((v,i)=>el("lock"+i).checked?null:v),softCache=new Map();
     for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
       const i=4*(y*cw+x),colour=key(img.data,i);
       if(manualActive()){const d=manualDelta(file,manualPreviewPicks,values,xs[x],ys[y]);for(let k=0;k<3;k++)img.data[i+k]+=d[k];continue}
@@ -1982,6 +1983,7 @@ function drawHero(skipThumbnails=false){
         const hit=scopedColour(file,scope,xs[x],ys[y],ink,tol,rangeRule);
         if(hit)tintComposite(img.data,i,hit,tint(hit.colour,ink,values[0]));continue;
       }
+      if(softZoom){if(!img.data[i+3])continue;let v=softCache.get(colour);if(v===undefined){v=softBotanical(colour,sources,softValues);if(softCache.size<262144)softCache.set(colour,v)}img.data[i]=v>>16;img.data[i+1]=v>>8&255;img.data[i+2]=v&255;continue}
       const role=full?rolesAt[i/4]-1:0;
       if(full&&role<0&&smartRangeActive()){const edge=smartEdgeMix(colour,sources);if(edge){const v=smartOutput(colour,sources,values.map((v,i)=>el('lock'+i).checked?null:v),edge);img.data[i]=v>>16;img.data[i+1]=v>>8&255;img.data[i+2]=v&255;continue}}
       if(full?(role<0?!ramp:el('lock'+role).checked):rangeRule?!rangeRule.accepts(colour):distance(ink,colour)>tol)continue;
@@ -2286,7 +2288,7 @@ function softBotanical(pixel,from,to){
  const clamp=v=>Math.max(0,Math.min(255,Math.round(v)));
  return clamp(r+dr/sum)*65536+clamp(g+dg/sum)*256+clamp(b+db/sum);
 }
-function softBotanicalActive(){return botanicalActive()&&smartGroups.slice(0,pickCount()).every(g=>g.auto&&!g.plus.length&&!g.minus.length)}
+function softBotanicalActive(){return botanicalActive()&&smartGroups.slice(0,pickCount()).every(g=>!g.plus.length&&!g.minus.length)}
 function botanicalActive(){return el('mood').value==='Smart Botanical'&&el('method').value==='full'&&!manualActive()}
 function smartRangeActive(){return (el('smartRange').checked||botanicalActive())&&el('method').value==='full'&&!manualActive()}
 function smartLimit(g){return g.auto?(g.detectedTol??25):g.tol}
