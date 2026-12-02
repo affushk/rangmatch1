@@ -1151,7 +1151,7 @@ function* renderSteps(){
   el('roles').hidden=!full;
   el('tolValue').previousSibling.textContent=full?'Shared tolerance · ':'Similar shades · ';
   el('slotCountLabel').hidden=monoActive;
-  el('method').options[1].textContent=layered?'Selected layer':'Single colour';
+  el('method').options[1].textContent=layered?'Single Color · Selected layer':'Single Color';
   el('single').hidden=el('region').hidden=full;
   roles.forEach((role,i)=>{
     displayTolerance(i);
@@ -2785,10 +2785,14 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
  const mode=document.createElement('select');mode.id='simpleMode';mode.hidden=true;mode.innerHTML='<option value="auto">Automatic</option><option value="manual">Manual</option>';
  const tiles=document.createElement('div');tiles.className='modeTiles';tiles.setAttribute('aria-label','Matching mode');
  const title=document.createElement('strong');title.textContent='Step 2 · Matching mode';style.before(title,mode,tiles);
- const howMany=document.createElement('label');howMany.id='manualCountStep';howMany.hidden=true;howMany.textContent='Step 3 · How many colours to change?';
- const countSelect=document.createElement('select');countSelect.id='manualCountChoice';countSelect.innerHTML='<option value="">Choose number of colours</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');howMany.append(countSelect);style.before(howMany);
+ const method=g('method'),howMany=document.createElement('label');howMany.id='manualCountStep';howMany.hidden=true;howMany.textContent='How many colours to change?';
+ method.options[0].textContent='Full Print';method.options[2].textContent='Color Range';method.add(new Option('How many colours to change?','full'));
+ const countSelect=document.createElement('select');countSelect.id='manualCountChoice';countSelect.innerHTML='<option value="">Choose number of colours</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');howMany.append(countSelect);method.after(howMany);
+ const numberMode=()=>method.selectedIndex===3;
+ const oldMethod=method.onchange;
+ method.onchange=function(e){howMany.hidden=!numberMode();if(numberMode()){countSelect.value='';g('slotCount').value='1';layerPicks=[null];syncPicks();}return oldMethod.call(this,e);};
  const area=document.createElement('section');area.id='manualControlsMount';area.setAttribute('aria-label','Manual matching controls');area.hidden=true;
- const heading=document.createElement('strong');heading.textContent='Step 4 · Colour Picker, Color Range & Layers';
+ const heading=document.createElement('strong');heading.textContent='Manual · Colour Range & Layers';
  const hint=document.createElement('p');hint.className='manualPickInstructions';hint.textContent='Choose a layer or colour below, then tap the original design to pick the colour.';
  area.append(heading,hint);style.before(area);
  const selectStyleTitle=document.createElement('label');selectStyleTitle.htmlFor='homeStyle';selectStyleTitle.textContent='Step 3 · Matching style (optional)';style.before(selectStyleTitle);
@@ -2799,7 +2803,7 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
    const wasManual=mode.value==='manual',manual=v==='manual';mode.value=v;
    for(const button of tiles.children)button.setAttribute('aria-pressed',String(button.dataset.mode===v));
    document.documentElement.classList.toggle('manualInline',manual);
-   howMany.hidden=!manual;area.hidden=!manual||!countSelect.value;style.hidden=selectStyleTitle.hidden=manual;homeExact=false;armRolePicker(false);
+   howMany.hidden=!manual||!numberMode();area.hidden=!manual;style.hidden=selectStyleTitle.hidden=manual;homeExact=false;armRolePicker(false);
    if(manual){
     home.dataset.advancedMode='true';inner.value='custom';panel.hidden=false;
     area.append(panel,frame,status);
@@ -2813,13 +2817,13 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
  for(const [v,label] of [['auto','Automatic'],['manual','Manual']]){
   const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.mode=v;button.onclick=()=>setMode(v);tiles.append(button);
  }
- countSelect.onchange=()=>{if(!countSelect.value){area.hidden=true;return;}const count=Number(countSelect.value);g('slotCount').value=String(count);layerPicks=Array(count).fill(null);syncPicks();armRolePicker(false);area.hidden=false;if(original)render();};
+ countSelect.onchange=()=>{if(!countSelect.value){g('slotCount').value='1';layerPicks=[null];syncPicks();if(original)render();return;}const count=Number(countSelect.value);g('slotCount').value=String(count);layerPicks=Array(count).fill(null);syncPicks();armRolePicker(false);area.hidden=false;if(original)render();};
  mode.addEventListener('change',()=>setMode(mode.value));
  const generate=g('homeGenerate'),originalGenerate=generate.onclick;
  generate.onclick=function(){
   if(g('upload').dataset.uploadState==='opening'||g('upload').dataset.uploadState==='failed')return;
-  if(mode.value==='manual'&&!countSelect.value){countSelect.focus();return;}
-  if(mode.value==='manual'&&g('method').value==='full'&&!g('manualLayerMode').checked&&!g('smartRange').checked&&sources.some((c,i)=>c==null&&i<Number(countSelect.value))){g('homeStatus').textContent='Pick all '+countSelect.value+' colours on the original design first.';return;}
+  if(mode.value==='manual'&&numberMode()&&!countSelect.value){countSelect.focus();return;}
+  if(mode.value==='manual'&&numberMode()&&!g('manualLayerMode').checked&&!g('smartRange').checked&&sources.some((c,i)=>c==null&&i<Number(countSelect.value))){g('homeStatus').textContent='Pick all '+countSelect.value+' colours on the original design first.';return;}
   if(mode.value==='auto'&&detectedHomeColours.length){homeExact=false;g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(detectedHomeColours.length);layerPicks=detectedHomeColours.slice();syncPicks();}
   return originalGenerate.call(generate);
  };
@@ -2828,7 +2832,7 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
   const cmd=e.target.closest?.('[data-cmd="layers"],[data-side-cmd="layers"]');if(!cmd)return;
   e.preventDefault();e.stopImmediatePropagation();
   if(cmd.matches('[data-side-cmd="layers"]'))g('altafSideClose').click();
-  setMode('manual');if(!countSelect.value){countSelect.value=g('slotCount').value;area.hidden=false;}area.scrollIntoView({block:'start'});
+  setMode('manual');area.scrollIntoView({block:'start'});
  },true);
  setMode('auto');
 })();
