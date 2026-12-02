@@ -1876,11 +1876,11 @@ function imagePoint(event){
   return {x:visibleCrop.x+(event.clientX-r.left)*visibleCrop.w/r.width,y:visibleCrop.y+(event.clientY-r.top)*visibleCrop.h/r.height};
 }
 let zoomFrame=0,zoomSettled=0,zoomInteractive=false;
-function queueZoom(level,point){zoomLevel=Math.max(0,Math.min(1000,level));zoomPoint=zoomLevel?(point||zoomPoint||{x:.5,y:.5}):null;zoomInteractive=true;if(!zoomFrame)zoomFrame=requestAnimationFrame(()=>{zoomFrame=0;drawHero()});clearTimeout(zoomSettled);zoomSettled=setTimeout(()=>{zoomInteractive=false;if(zoomFrame){cancelAnimationFrame(zoomFrame);zoomFrame=0}drawHero()},140)}
+function queueZoom(level,point){zoomLevel=Math.max(0,Math.min(1000,level));zoomPoint=zoomLevel?(point||zoomPoint||{x:.5,y:.5}):null;zoomInteractive=true;if(!zoomFrame)zoomFrame=requestAnimationFrame(()=>{zoomFrame=0;drawHero(true)});clearTimeout(zoomSettled);zoomSettled=setTimeout(()=>{zoomInteractive=false;if(zoomFrame){cancelAnimationFrame(zoomFrame);zoomFrame=0}drawHero(true)},140)}
 function setZoom(level,point){
   clearTimeout(zoomSettled);if(zoomFrame)cancelAnimationFrame(zoomFrame);zoomFrame=0;zoomInteractive=false;
   zoomLevel=Math.max(0,Math.min(1000,level));
-  zoomPoint=zoomLevel?(point||zoomPoint||{x:.5,y:.5}):null;drawHero();
+  zoomPoint=zoomLevel?(point||zoomPoint||{x:.5,y:.5}):null;drawHero(true);
 }
 const thumbCache=new WeakMap();
 function layerThumb(file,layer){
@@ -1907,7 +1907,7 @@ function updateSplit(){
   el('seam').hidden=value===0||value===100;
   el('heroMatch').style.clipPath='inset(0 0 0 '+split+')';el('seam').style.left=split;
 }
-function drawHero(){
+function drawHero(skipThumbnails=false){
   if(el('hero').hidden||!cards[activeMatching].inks)return;
   const left=el('heroOrig'),right=el('heroMatch'),card=cards[activeMatching],file=tiffSource;
   const w=file?.w||originalPhoto?.naturalWidth||source.width,h=file?.h||originalPhoto?.naturalHeight||source.height;
@@ -1975,7 +1975,7 @@ function drawHero(){
   el('zoomLevel').value=zoomLevel;
   el('zoomReadout').textContent=zoomLevel?Math.round(zoomLevel)+'%':'Fit';
   el('zoomHero').textContent=zoomPoint?'Fit design':'100% zoom';
-  if(!zoomInteractive)for(let i=0;i<cards.length;i++){
+  if(!zoomInteractive&&!skipThumbnails)for(let i=0;i<cards.length;i++){
     const btn=el('swatches').children[i];const inks=cards[i].inks;
     const visible=manualActive()?inks:inks.filter((_,k)=>sources[k]!=null);
     const thumb=btn.firstChild;if(thumb instanceof HTMLCanvasElement&&cards[i]?.canvas?.width){const g=thumb.getContext('2d');g.clearRect(0,0,thumb.width,thumb.height);const sourceCanvas=cards[i].canvas;const scale=Math.min(thumb.width/sourceCanvas.width,thumb.height/sourceCanvas.height);const w=sourceCanvas.width*scale,h=sourceCanvas.height*scale;g.drawImage(sourceCanvas,(thumb.width-w)/2,(thumb.height-h)/2,w,h)}
@@ -2029,7 +2029,7 @@ el('pair').onpointermove=e=>{
   if(dragStart.pan){
     if(!dragging&&Math.hypot(dx,dy)<7)return;
     dragging=true;const c=dragStart.crop,r=el('pair').getBoundingClientRect();
-    setZoom(zoomLevel,{x:Math.max(0,Math.min(1,c.x+c.w*(.5-dx/r.width))),y:Math.max(0,Math.min(1,c.y+c.h*(.5-dy/r.height)))});return;
+    queueZoom(zoomLevel,{x:Math.max(0,Math.min(1,c.x+c.w*(.5-dx/r.width))),y:Math.max(0,Math.min(1,c.y+c.h*(.5-dy/r.height)))});return;
   }
   if(!dragging&&(Math.abs(dx)<7||Math.abs(dy)>Math.abs(dx)))return;
   dragging=true;const r=e.currentTarget.getBoundingClientRect();
