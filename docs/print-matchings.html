@@ -2245,6 +2245,10 @@ function sameShadeFamily(a,b){
 }
 function detectStudioColours(sorted,max=16){
  const total=sorted.reduce((s,v)=>s+v[1].n,0);if(!total)return [];
+ // Preserve exact flat-print inks, even when a fine motif occupies very few pixels.
+ // Do not collapse distinct neighbouring RGB inks into a quantized bucket.
+ if(sorted.length<=max)return sorted.map(([ink])=>({ink,mode:'solid',tol:0}));
+
  // Quantize only for detection; representative colours remain actual image RGB values.
  const buckets=new Map();
  for(const [ink,v] of sorted){const k=((ink>>20)<<8)|(((ink>>12)&15)<<4)|((ink>>4)&15);let b=buckets.get(k);if(!b){b={ink,n:0,peak:0};buckets.set(k,b)}b.n+=v.n;if(v.n>b.peak){b.peak=v.n;b.ink=ink}}
