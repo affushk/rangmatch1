@@ -1158,7 +1158,10 @@ function* renderSteps(){
     const button=el('role'+i);
     button.parentElement.hidden=i>=pickCount();
     button.parentElement.style.display=i>=pickCount()?'none':'';
-    button.textContent=(botanicalActive()?textileRole(sources[i],i):role)+' · '+(sources[i]==null?'Pick':hex(sources[i]));
+    const byCount=el('method').selectedIndex===3;
+    button.textContent=(byCount?'Colour '+(i+1):botanicalActive()?textileRole(sources[i],i):role)+' · '+(sources[i]==null?(byCount?'Pick Colour':'Pick'):hex(sources[i]));
+    button.style.setProperty('--row-swatch',sources[i]==null?'transparent':hex(sources[i]));
+    button.classList.toggle('countPickButton',byCount);
     button.setAttribute('aria-pressed',String(activeRole===i));
     button.style.borderColor=activeRole===i?'#f6cb9b':'';
   });
@@ -2789,6 +2792,10 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
  method.options[0].textContent='Full Print';method.options[2].textContent='Color Range';method.add(new Option('How many colours to change?','full'));
  const countSelect=document.createElement('select');countSelect.id='manualCountChoice';countSelect.innerHTML='<option value="">Choose number of colours</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');howMany.append(countSelect);method.after(howMany);
  const numberMode=()=>method.selectedIndex===3;
+ const originalAssign=assignRoleColour;
+ assignRoleColour=function(k){const slot=activeRole,returnToRow=numberMode()&&pickingRole;const r=originalAssign(k);if(returnToRow&&!pickingRole&&sources[slot]===k)g('role'+slot).scrollIntoView({block:'center'});return r;};
+ for(let i=0;i<16;i++){const b=g('role'+i),old=b.onclick;b.onclick=function(e){const r=old.call(this,e);if(numberMode())frame.scrollIntoView({block:'center'});return r;};}
+ g('upload').addEventListener('change',()=>{countSelect.value='';});
  const oldMethod=method.onchange;
  method.onchange=function(e){howMany.hidden=!numberMode();if(numberMode()){countSelect.value='';g('slotCount').value='1';layerPicks=[null];syncPicks();}return oldMethod.call(this,e);};
  const area=document.createElement('section');area.id='manualControlsMount';area.setAttribute('aria-label','Manual matching controls');area.hidden=true;
@@ -2864,7 +2871,7 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
 </style><script>
 (()=>{const root=document.documentElement;root.style.removeProperty('color-scheme');const select=document.getElementById('studioTheme');select.replaceChildren(new Option('Light','premium'),new Option('Dark','amoled'));const bar=document.createElement('div');bar.id='themeSwitch';bar.setAttribute('aria-label','Website theme');for(const [v,t] of [['premium','☀ Light'],['amoled','☾ Dark']]){const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.theme=v;b.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change',{bubbles:true}))};bar.append(b)}const top=document.getElementById('altafTopBrand');if(top)top.after(bar);else document.body.prepend(bar);function sync(){for(const b of bar.children)b.setAttribute('aria-pressed',String(b.dataset.theme===root.dataset.studioTheme))}new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-studio-theme']});let saved='premium';try{saved=localStorage.getItem('altaf-studio-theme')||'premium'}catch{}select.value=saved==='amoled'?'amoled':'premium';select.dispatchEvent(new Event('change',{bubbles:true}));sync()})();
 </script><style id="exportThemeContrast">
-#easyHome [hidden]{display:none!important}#manualControlsMount{scroll-margin-top:110px;min-width:0}#manualControlsMount .manualPickInstructions{font-size:14px;margin:6px 0}#manualControlsMount .frame{max-width:460px;margin-top:8px}#manualControlsMount #source{cursor:crosshair;width:100%;height:auto;object-fit:contain}html.manualInline #slotCountLabel{display:none!important}#manualControlsMount .row button,#manualControlsMount .row select{width:auto}#manualControlsMount .row{flex-wrap:wrap}#manualControlsMount .inkTolerance{min-width:0}html.manualInline :is(#easyStudio,#make){display:none!important}
+#easyHome [hidden]{display:none!important}#manualControlsMount{scroll-margin-top:110px;min-width:0}#manualControlsMount .manualPickInstructions{font-size:14px;margin:6px 0}#manualControlsMount .frame{max-width:460px;margin-top:8px}#manualControlsMount #source{cursor:crosshair;width:100%;height:auto;object-fit:contain}html.manualInline #slotCountLabel{display:none!important}#manualControlsMount .row button,#manualControlsMount .row select{width:auto}#manualControlsMount .row{flex-wrap:wrap}#manualControlsMount .countPickButton{display:inline-flex;align-items:center;gap:8px;min-height:44px}#manualControlsMount .countPickButton:before{content:'';display:block;width:19px;height:19px;background:var(--row-swatch,transparent);border:1px solid #9a9f9e;border-radius:5px;flex:none}#manualControlsMount .inkTolerance{min-width:0}html.manualInline :is(#easyStudio,#make){display:none!important}
 html.manualPending :is(#fit,#cardView,#viewCompare,#viewMatching,#split,#swatches,#prevMatching,#nextMatching,#matchingPosition,#heroMatch,#seam){display:none!important}
 #easyHome #homeGenerate:disabled{opacity:.5;cursor:not-allowed}#easyHome .manualPickCaption{margin-left:auto;font-size:14px;font-variant-numeric:tabular-nums}
 html[data-studio-theme] #altafExportDialog{background:var(--home-bg)!important;color:var(--home-text)!important;border-color:var(--home-border)!important;color-scheme:inherit!important}
