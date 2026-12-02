@@ -728,11 +728,9 @@ function roleMap(data,colours,tolerance,contrast=false,overrides=null){
   for(let i=0;i<map.length;i++){
     if(!data[i*4+3])continue;
     const colour=key(data,i*4);
-    if(classify){map[i]=classify(colour)+1;continue}
-    if(!cache.has(colour)){
-      cache.set(colour,nearestInk(colour,colours,tolerance,overrides)+1);
-    }
-    map[i]=cache.get(colour);
+    let role=cache.get(colour);
+    if(role===undefined){role=(classify?classify(colour):nearestInk(colour,colours,tolerance,overrides))+1;if(cache.size<131072)cache.set(colour,role)}
+    map[i]=role;
   }
   return map;
 }
@@ -2301,10 +2299,10 @@ function smartWeights(pixel,from){
  if(previewWeights&&previewWeights.size<32768)previewWeights.set(pixel,weights);return weights;
 }
 function smartTint(pixel,ink,target,role,from,to){
- const group=smartGroups[role];if(botanicalActive()&&distance(pixel,ink)<=18)return target;if(group.mode==='solid')return target;
+ const group=smartGroups[role];if(pixel===ink)return target;if(ink===target)return pixel;if(botanicalActive()&&distance(pixel,ink)<=18)return target;if(group.mode==='solid')return target;
  if(!group.auto||group.plus.length||group.minus.length||!from||!to)return smartControlledTone(pixel,ink,target);
  let sum=0,r=0,g=0,b=0;
- for(const [i,w] of smartWeights(pixel,from)){const v=smartControlledTone(pixel,from[i],to[i]??from[i]);sum+=w;r+=w*(v>>16);g+=w*(v>>8&255);b+=w*(v&255)}
+ for(const [i,w] of smartWeights(pixel,from)){if(i!==role)continue;const v=smartControlledTone(pixel,from[i],target);sum+=w;r+=w*(v>>16);g+=w*(v>>8&255);b+=w*(v&255)}
  return sum?Math.round(r/sum)*65536+Math.round(g/sum)*256+Math.round(b/sum):smartControlledTone(pixel,ink,target);
 }
 // Recover only RGB mixtures that closely fit two selected inks, leaving ambiguous details unchanged.
