@@ -2794,7 +2794,7 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
  const numberMode=()=>method.selectedIndex===3;
  const originalAssign=assignRoleColour;
  assignRoleColour=function(k){const slot=activeRole,returnToRow=numberMode()&&pickingRole;const r=originalAssign(k);if(returnToRow&&!pickingRole&&sources[slot]===k)g('role'+slot).scrollIntoView({block:'center'});return r;};
- for(let i=0;i<16;i++){const b=g('role'+i),old=b.onclick;b.onclick=function(e){const r=old.call(this,e);if(numberMode())frame.scrollIntoView({block:'center'});return r;};}
+ for(let i=0;i<16;i++){const b=g('role'+i),old=b.onclick;b.onclick=function(e){const r=old.call(this,e);if(numberMode()){if(document.documentElement.classList.contains('pcWorkspace')){if(g('hero').hidden)openHero();g('viewOriginal').click();g('pcPickerHint').textContent='Pick Colour '+(i+1)+' on the large original preview.';}else frame.scrollIntoView({block:'center'});}return r;};}
  g('upload').addEventListener('change',()=>{countSelect.value='';});
  const oldMethod=method.onchange;
  method.onchange=function(e){howMany.hidden=!numberMode();if(numberMode()){countSelect.value='';g('slotCount').value='1';layerPicks=[null];syncPicks();}return oldMethod.call(this,e);};
@@ -2870,7 +2870,59 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
 #themeSwitch button[aria-pressed=true]{background:var(--home-active)!important;color:var(--home-accent)!important;border-color:var(--home-accent)!important}
 </style><script>
 (()=>{const root=document.documentElement;root.style.removeProperty('color-scheme');const select=document.getElementById('studioTheme');select.replaceChildren(new Option('Light','premium'),new Option('Dark','amoled'));const bar=document.createElement('div');bar.id='themeSwitch';bar.setAttribute('aria-label','Website theme');for(const [v,t] of [['premium','☀ Light'],['amoled','☾ Dark']]){const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.theme=v;b.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change',{bubbles:true}))};bar.append(b)}const top=document.getElementById('altafTopBrand');if(top)top.after(bar);else document.body.prepend(bar);function sync(){for(const b of bar.children)b.setAttribute('aria-pressed',String(b.dataset.theme===root.dataset.studioTheme))}new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-studio-theme']});let saved='premium';try{saved=localStorage.getItem('altaf-studio-theme')||'premium'}catch{}select.value=saved==='amoled'?'amoled':'premium';select.dispatchEvent(new Event('change',{bubbles:true}));sync()})();
+</script><script>
+(function(){
+ const g=id=>document.getElementById(id), root=document.documentElement,layout=document.querySelector('.layout'),aside=layout.querySelector(':scope > aside'),center=layout.querySelector(':scope > section'),home=g('easyHome');
+ const origin=document.createComment('Home panel on small screens');home.before(origin);
+ const bar=document.createElement('div');bar.id='pcPreviewBar';bar.hidden=true;
+ const meta=document.createElement('span');meta.id='pcPreviewMeta';
+ const hint=document.createElement('small');hint.id='pcPickerHint';hint.setAttribute('role','status');
+ const exportButton=document.createElement('button');exportButton.id='pcExport';exportButton.type='button';exportButton.textContent='Export matching';
+ exportButton.onclick=()=>{const dialog=g('altafExportDialog');if(!dialog.open)dialog.showModal();};
+ bar.append(meta,hint,exportButton);g('results').prepend(bar);
+ const pc=matchMedia('(min-width: 960px) and (pointer: fine)');
+ function size(){
+   if(!pc.matches)return;const y=layout.getBoundingClientRect().top;
+   layout.style.setProperty('--pc-workspace-height',Math.max(350,innerHeight-Math.max(0,y)-8)+'px');
+ }
+ function metaText(){
+  const w=tiffSource?.w||originalPhoto?.naturalWidth||source.width,h=tiffSource?.h||originalPhoto?.naturalHeight||source.height;
+  const type=tiffSource?.layers?.length?tiffSource.layers.length+' TIFF layers':tiffSource?'Flat TIFF':'Flat artwork';
+  const match=g('matchingPosition').textContent.trim();
+  meta.textContent=w&&h?w+' × '+h+' px · '+type+(match?' · '+match:''):'';
+  if(!pickingRole)hint.textContent='';
+ }
+ function sync(){
+  root.classList.toggle('pcWorkspace',pc.matches);bar.hidden=!pc.matches;
+  if(pc.matches&&home.parentElement!==aside)aside.prepend(home);
+  if(!pc.matches&&home.parentElement!==center)origin.after(home);
+  size();metaText();
+ }
+ pc.addEventListener('change',sync);window.addEventListener('resize',size);
+ new ResizeObserver(size).observe(document.querySelector('main'));
+ for(const id of ['docTab','matchingPosition','pickHint'])new MutationObserver(metaText).observe(g(id),{childList:true,subtree:true,characterData:true});
+ sync();
+})();
 </script><style id="exportThemeContrast">
+html.pcWorkspace .layout{grid-template-columns:42px minmax(0,1fr) clamp(330px,28vw,435px)!important;height:var(--pc-workspace-height,78dvh);min-height:0;align-items:stretch;overflow:hidden}
+html.pcWorkspace .layout > section,html.pcWorkspace .layout > aside{height:100%;min-width:0;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;margin:0}
+html.pcWorkspace .layout > aside{padding:0 6px 0 0;resize:none}
+html.pcWorkspace .layout > aside > :is(#easyStudio,#easyAdvancedPanel,#make,#status,.frame,.dockTitle,#closeTools,label[for="upload"],small),html.pcWorkspace .layout > aside > p:has(#make){display:none!important}
+html.pcWorkspace .layout > aside > #upload{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+html.pcWorkspace #easyHome{gap:9px!important;padding:13px!important;margin:0!important}
+html.pcWorkspace #easyHome .uploadTile{min-height:68px!important;padding:7px!important;gap:2px!important}
+html.pcWorkspace #easyHome .modeTiles button{min-height:45px!important;gap:3px!important}
+html.pcWorkspace #manualControlsMount{padding:0!important;min-height:0}
+html.pcWorkspace #manualControlsMount .frame:has(#source){max-width:265px}
+#pcPreviewBar[hidden]{display:none!important}
+html.pcWorkspace #pcPreviewBar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:5px 8px;background:var(--home-bg);border:1px solid var(--home-border);border-radius:10px;margin-bottom:5px}
+html.pcWorkspace #pcPreviewMeta{font-size:13px;font-weight:600}
+html.pcWorkspace #pcPickerHint{font-size:13px;color:var(--home-muted)}
+html.pcWorkspace #pcExport{margin-left:auto;min-height:34px}
+html.pcWorkspace #swatches{display:flex!important;overflow-x:auto!important;max-height:108px!important;gap:7px;overscroll-behavior-x:contain;scrollbar-width:thin}
+html.pcWorkspace #swatches button{flex:0 0 109px;min-width:109px;min-height:0}
+html.pcWorkspace #swatches canvas{width:100%!important;height:57px!important}
+
 #easyHome [hidden]{display:none!important}#manualControlsMount{scroll-margin-top:110px;min-width:0}#manualControlsMount .manualPickInstructions{font-size:14px;margin:6px 0}#manualControlsMount .frame{max-width:460px;margin-top:8px}#manualControlsMount #source{cursor:crosshair;width:100%;height:auto;object-fit:contain}html.manualInline #slotCountLabel{display:none!important}#manualControlsMount .row button,#manualControlsMount .row select{width:auto}#manualControlsMount .row{flex-wrap:wrap}#manualControlsMount .countPickButton{display:inline-flex;align-items:center;gap:8px;min-height:44px}#manualControlsMount .countPickButton:before{content:'';display:block;width:19px;height:19px;background:var(--row-swatch,transparent);border:1px solid #9a9f9e;border-radius:5px;flex:none}#manualControlsMount .inkTolerance{min-width:0}html.manualInline :is(#easyStudio,#make){display:none!important}
 html.manualPending :is(#fit,#cardView,#viewCompare,#viewMatching,#split,#swatches,#prevMatching,#nextMatching,#matchingPosition,#heroMatch,#seam){display:none!important}
 #easyHome #homeGenerate:disabled{opacity:.5;cursor:not-allowed}#easyHome .manualPickCaption{margin-left:auto;font-size:14px;font-variant-numeric:tabular-nums}
