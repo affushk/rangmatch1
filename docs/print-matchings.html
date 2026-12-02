@@ -73,7 +73,7 @@ html[data-studio-theme="midnight"] #roles .inkTolerance input[type=number]{backg
 #cards article .cardPalette span{flex:1;min-width:2px}
 #mobileNav{display:none}
 @media(min-width:901px) and (pointer:fine){#cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}.layout>aside{resize:horizontal;min-width:220px;max-width:100%}}
-@media(max-width:900px),(pointer:coarse) and (max-width:1100px){
+@media(max-width:900px),(pointer:coarse) and (max-width:959px){
 html,body{height:auto;overflow:auto;overflow-x:hidden}main{height:auto;display:block;overflow:visible;padding:0 0 calc(76px + env(safe-area-inset-bottom))}
 main>.layout{display:block;height:auto;overflow:visible;padding:0 8px;margin:0}
 .layout>section{height:auto;overflow:visible;width:100%;padding:0;min-width:0}
@@ -2905,9 +2905,9 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
  sync();
 })();
 </script><style id="exportThemeContrast">
-html.pcWorkspace .layout{grid-template-columns:42px minmax(0,1fr) clamp(330px,28vw,435px)!important;height:var(--pc-workspace-height,78dvh);min-height:0;align-items:stretch;overflow:hidden}
+html.pcWorkspace .layout{display:grid!important;grid-template-columns:42px minmax(0,1fr) clamp(330px,28vw,435px)!important;height:var(--pc-workspace-height,78dvh);min-height:0;align-items:stretch;overflow:hidden}
 html.pcWorkspace .layout > section,html.pcWorkspace .layout > aside{height:100%;min-width:0;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;margin:0}
-html.pcWorkspace .layout > aside{padding:0 6px 0 0;resize:none}
+html.pcWorkspace .layout > aside,html.pcWorkspace .layout > aside.open{display:block!important;position:relative;inset:auto;width:auto;max-height:none;box-shadow:none;z-index:auto;padding:0 6px 0 0;resize:none}
 html.pcWorkspace .layout > aside > :is(#easyStudio,#easyAdvancedPanel,#make,#status,.frame,.dockTitle,#closeTools,label[for="upload"],small),html.pcWorkspace .layout > aside > p:has(#make){display:none!important}
 html.pcWorkspace .layout > aside > #upload{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 html.pcWorkspace #easyHome{gap:9px!important;padding:13px!important;margin:0!important}
