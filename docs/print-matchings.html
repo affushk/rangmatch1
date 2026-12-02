@@ -1877,7 +1877,10 @@ function imagePoint(event){
   const r=el('pair').getBoundingClientRect();
   return {x:visibleCrop.x+(event.clientX-r.left)*visibleCrop.w/r.width,y:visibleCrop.y+(event.clientY-r.top)*visibleCrop.h/r.height};
 }
+let zoomFrame=0,zoomSettled=0,zoomInteractive=false;
+function queueZoom(level,point){zoomLevel=Math.max(0,Math.min(100,level));zoomPoint=zoomLevel?(point||zoomPoint||{x:.5,y:.5}):null;zoomInteractive=true;if(!zoomFrame)zoomFrame=requestAnimationFrame(()=>{zoomFrame=0;drawHero()});clearTimeout(zoomSettled);zoomSettled=setTimeout(()=>{zoomInteractive=false;if(zoomFrame){cancelAnimationFrame(zoomFrame);zoomFrame=0}drawHero()},140)}
 function setZoom(level,point){
+  clearTimeout(zoomSettled);if(zoomFrame)cancelAnimationFrame(zoomFrame);zoomFrame=0;zoomInteractive=false;
   zoomLevel=Math.max(0,Math.min(100,level));
   zoomPoint=zoomLevel?(point||zoomPoint||{x:.5,y:.5}):null;drawHero();
 }
@@ -1924,7 +1927,7 @@ function drawHero(){
     const sx=zoomPoint?Math.max(0,Math.min(w-cropW,Math.round(zoomPoint.x*w-cropW/2))):0;
     const sy=zoomPoint?Math.max(0,Math.min(h-cropH,Math.round(zoomPoint.y*h-cropH/2))):0;
     visibleCrop={x:sx/w,y:sy/h,w:cropW/w,h:cropH/h};
-    const zoomScale=el('smartStudio').checked?Math.min(displayScale,Math.sqrt(450000/(cropW*cropH))):displayScale;
+    const zoomScale=zoomInteractive?Math.min(displayScale,Math.sqrt(100000/(cropW*cropH))):el('smartStudio').checked?Math.min(displayScale,Math.sqrt(450000/(cropW*cropH))):displayScale;
     const cw=zoomPoint?Math.max(1,Math.round(cropW*zoomScale)):Math.max(1,Math.round(w*scale));
     const ch=zoomPoint?Math.max(1,Math.round(cropH*zoomScale)):Math.max(1,Math.round(h*scale));
     const xs=Int32Array.from({length:cw},(_,x)=>sx+Math.floor((x+.5)*cropW/cw));
@@ -1969,11 +1972,11 @@ function drawHero(){
     right.getContext('2d').putImageData(img,0,0);
   }
   const maxHeight=innerHeight*(innerWidth<=700?.53:.63);
-  el('pair').style.width=Math.min(el('stage').clientWidth,maxHeight*left.width/left.height,zoomPoint?left.width:Infinity)+'px';
+  el('pair').style.width=Math.min(el('stage').clientWidth,maxHeight*left.width/left.height,zoomPoint?visibleCrop.w*w* (Math.min(el('stage').clientWidth/w,maxHeight/h,1)+(1-Math.min(el('stage').clientWidth/w,maxHeight/h,1))*zoomLevel/100):Infinity)+'px';
   el('zoomLevel').value=zoomLevel;
   el('zoomReadout').textContent=zoomLevel?zoomLevel+' / 100':'Fit';
   el('zoomHero').textContent=zoomPoint?'Fit design':'100% zoom';
-  for(let i=0;i<cards.length;i++){
+  if(!zoomInteractive)for(let i=0;i<cards.length;i++){
     const btn=el('swatches').children[i];const inks=cards[i].inks;
     const visible=manualActive()?inks:inks.filter((_,k)=>sources[k]!=null);
     const thumb=btn.firstChild;if(thumb instanceof HTMLCanvasElement&&cards[i]?.canvas?.width){const g=thumb.getContext('2d');g.clearRect(0,0,thumb.width,thumb.height);const sourceCanvas=cards[i].canvas;const scale=Math.min(thumb.width/sourceCanvas.width,thumb.height/sourceCanvas.height);const w=sourceCanvas.width*scale,h=sourceCanvas.height*scale;g.drawImage(sourceCanvas,(thumb.width-w)/2,(thumb.height-h)/2,w,h)}
@@ -2021,7 +2024,7 @@ el('pair').onpointermove=e=>{
   const dx=e.clientX-dragStart.x,dy=e.clientY-dragStart.y;
   if(dragStart.scrub){
     if(!dragging&&Math.abs(dx)<2)return;
-    dragging=true;setZoom(dragStart.level+dx/3,dragStart.point);return;
+    dragging=true;queueZoom(dragStart.level+dx/3,dragStart.point);return;
   }
   if(dragStart.pan){
     if(!dragging&&Math.hypot(dx,dy)<7)return;
@@ -2034,7 +2037,7 @@ el('pair').onpointermove=e=>{
 };
 el('pair').onpointercancel=()=>{dragStart=null;lastTap=null};
 el('pair').addEventListener('lostpointercapture',()=>{dragStart=null;});
-el('pair').addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();setZoom(zoomLevel+(e.deltaY<0?8:-8),imagePoint(e));},{passive:false});
+el('pair').addEventListener('wheel',e=>{if(!e.deltaY)return;e.preventDefault();queueZoom(zoomLevel+(e.deltaY<0?6:-6),zoomPoint||imagePoint(e));},{passive:false});
 window.addEventListener('resize',()=>{if(cards[activeMatching]?.inks)drawHero()});
 el('pair').onpointerup=e=>{const wasScrub=dragStart?.scrub;dragStart=null;if(dragging||wasScrub){lastTap=null;return}
   if(directPick&&selectedLayer()>=0){lastTap=null;const point=imagePoint(e),file=tiffSource,layer=file.layers[selectedLayer()],p=layerPixel(layer,Math.min(file.w-1,Math.max(0,Math.floor(point.x*file.w))),Math.min(file.h-1,Math.max(0,Math.floor(point.y*file.h))));if(!coverage(file,layer,p)){el('directPickHint').textContent='Transparent spot: choose another point on this layer.';return}const k=layerColour(file,layer,p);if(![...el('pick').options].some(o=>Number(o.value)===k))el('pick').add(new Option(hex(k),k));el('pick').value=k;directPick=false;el('directPickHint').textContent='Picked '+hex(k)+' on selected layer. Click Direct Pick again to change.';el('split').value=0;render();return}
