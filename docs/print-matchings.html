@@ -2737,7 +2737,28 @@ html[data-studio-theme="amoled"] dialog::backdrop{background:#000b}
 </script><style>#easyHome{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;margin:0 0 10px;border:1px solid #80aaa2;border-radius:12px;background:var(--panel,#eaf5f1);color:#164d46}#easyHome .easyHead,#homeGenerate,#homeStatus{grid-column:1/-1}#easyHome .easyHead{display:grid;gap:2px}#easyHome .easyHead strong{font-size:18px}#easyHome button,#easyHome select{width:100%;min-height:40px}#homeGenerate{background:#196c61!important;color:white!important;font-weight:700}#homeAdvanced{grid-column:1/-1;font-size:13px}#homeStatus{overflow-wrap:anywhere} @media(min-width:701px){#easyHome{grid-template-columns:1fr 1fr 1fr 1fr}#easyHome .easyHead,#homeStatus{grid-column:1/-1}#homeGenerate,#homeAdvanced{grid-column:auto}}</style><script>
 (function(){const g=id=>document.getElementById(id),style=g('homeStyle'),inner=g('easyStyle'),make=g('make'),status=g('homeStatus'),button=g('homeGenerate');
 g('homeUpload').onclick=()=>g('upload').click();
-g('upload').addEventListener('change',()=>{if(g('upload').files[0])status.textContent='Selected · '+g('upload').files[0].name;});
+const input=g('upload'), originalUpload=input.onchange;let uploadAttempt=0;
+function reportUpload(title,message){
+ const tile=g('homeUpload'),label=tile.querySelector('span:nth-child(2)'),detail=tile.querySelector('small');
+ if(label)label.textContent=title;
+ if(detail)detail.textContent=message;
+ status.textContent=message;
+}
+input.onchange=async function(event){
+ const file=input.files[0];if(!file)return;
+ const attempt=++uploadAttempt;
+ reportUpload('Opening your design…',file.name);
+ try{
+  const loaded=await originalUpload.call(input,event);
+  if(attempt!==uploadAttempt)return loaded;
+  if(loaded===true)reportUpload('Design uploaded · tap to replace',file.name);
+  else reportUpload('Upload failed · choose a file again',g('status').textContent||'Try a JPG, PNG or RGB TIFF.');
+  return loaded;
+ }catch(error){
+  if(attempt===uploadAttempt)reportUpload('Upload failed · choose a file again',error?.message||'Could not open this design.');
+  return false;
+ }
+};
 function advanced(){const panel=g('easyAdvancedPanel');if(panel.hidden)g('easyAdvanced').click();const rail=document.querySelector('[data-cmd="layers"]');if(rail)rail.click();else g('mobileTools').click();inner.value='custom';style.value='custom';}
 g('homeAdvanced').onclick=advanced;
 style.onchange=()=>{inner.value=style.value;inner.dispatchEvent(new Event('change'));if(style.value==='custom')advanced();};
