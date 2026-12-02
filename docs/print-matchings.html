@@ -1245,8 +1245,8 @@ el('make').onclick=async()=>{
   progress(0,'Preparing colourways...');await frame();
   // Render actual colourways first, then give the visual story time to be seen.
   progress(5,'Checking colour selections...');await frame();render();animateBoard();
-  await glide(5,90,4200,'Painting 16 textile colourways...');
-  await glide(90,100,800,'Finalising matching previews...');
+  progress(90,'Colourways rendered');await frame();
+  await frame();
   progress(100,'All 16 colourways ready ✓');await new Promise(resolve=>setTimeout(resolve,350));
   if(window.matchMedia('(max-width:700px)').matches)setTools(false);
   requestAnimationFrame(()=>el('results').scrollIntoView({block:'start',behavior:'smooth'}));
@@ -2743,6 +2743,23 @@ g('homeAdvanced').onclick=advanced;
 style.onchange=()=>{inner.value=style.value;inner.dispatchEvent(new Event('change'));if(style.value==='custom')advanced();};
 inner.addEventListener('change',()=>{style.value=inner.value;});
 button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.textContent='Generating matchings…';try{await make.onclick();status.textContent='16 matchings ready ✓';}catch(e){status.textContent='Matching failed: '+e.message;}finally{button.disabled=false;}};
+})();
+</script><script>
+(function(){
+const g=id=>document.getElementById(id),home=g('easyHome'),style=g('homeStyle'),generate=g('homeGenerate');
+let manual=false,chosen=[],count=1;
+const panel=document.createElement('div');panel.style.cssText='grid-column:1/-1;display:grid;gap:8px';
+panel.innerHTML='<label>2. Matching mode <select id="simpleMode"><option value="auto">Automatic</option><option value="manual">Manual colour selection</option></select></label><div id="simpleManual" hidden><label>3. How many colours? <select id="simpleCount">'+Array.from({length:16},(_,i)=>'<option>'+(i+1)+'</option>').join('')+'</select></label><div id="simplePicks"></div><small id="simpleHint">Pick colours from the original design.</small></div>';
+home.insertBefore(panel,style);home.querySelector('.easyHead small').textContent='1. Upload · 2. Mode · 3. Colours · 4. Style · 5. Generate';
+const oldGenerate=generate.onclick,oldAssign=assignRoleColour;
+function refresh(){g('simpleManual').hidden=!manual;g('simplePicks').replaceChildren();if(!manual)return;for(let i=0;i<count;i++){const b=document.createElement('button');b.type='button';b.textContent='Colour '+(i+1)+' · '+(chosen[i]==null?'Pick from design':hex(chosen[i]));if(chosen[i]!=null)b.style.borderLeft='20px solid '+hex(chosen[i]);b.onclick=()=>{activeRole=i;armRolePicker(true);g('viewOriginal').click();g('simpleHint').textContent='Tap colour '+(i+1)+' on the original design.';g('hero').scrollIntoView({block:'start'});};g('simplePicks').append(b)}}
+function setup(){g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(count);if(['Smart Botanical','Mono'].includes(g('mood').value))g('mood').value='Dark Rich Market';layerPicks=Array.from({length:count},(_,i)=>chosen[i]??null);syncPicks();for(let i=0;i<count;i++)g('lock'+i).checked=false;}
+g('simpleMode').onchange=()=>{manual=g('simpleMode').value==='manual';chosen=[];armRolePicker(false);if(manual)setup();refresh();};
+g('simpleCount').onchange=()=>{count=Number(g('simpleCount').value);chosen=chosen.slice(0,count);setup();refresh();};
+assignRoleColour=function(k){if(!manual)return oldAssign(k);if(chosen.some((v,i)=>v===k&&i!==activeRole)){g('simpleHint').textContent='Already selected. Pick another colour.';return;}chosen[activeRole]=k;setup();armRolePicker(false);refresh();g('simpleHint').textContent='Colour selected. Pick the next colour or generate.';home.scrollIntoView({block:'start'});};
+g('upload').addEventListener('change',()=>{chosen=[];refresh();});
+generate.onclick=async function(){if(!manual)return oldGenerate.call(this);if(Array.from({length:count},(_,i)=>chosen[i]).some(v=>v==null)){g('simpleHint').textContent='Please pick all '+count+' colours first.';return;}setup();generate.disabled=true;try{await g('make').onclick();g('homeStatus').textContent='16 matchings ready';}catch(e){g('homeStatus').textContent=e.message;}finally{generate.disabled=false;}};
+refresh();
 })();
 </script></html>
 
