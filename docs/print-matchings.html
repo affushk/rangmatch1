@@ -2797,6 +2797,15 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
 #themeSwitch button[aria-pressed=true]{background:var(--home-active)!important;color:var(--home-accent)!important;border-color:var(--home-accent)!important}
 </style><script>
 (()=>{const root=document.documentElement;root.style.removeProperty('color-scheme');const select=document.getElementById('studioTheme');select.replaceChildren(new Option('Light','premium'),new Option('Dark','amoled'));const bar=document.createElement('div');bar.id='themeSwitch';bar.setAttribute('aria-label','Website theme');for(const [v,t] of [['premium','☀ Light'],['amoled','☾ Dark']]){const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.theme=v;b.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change',{bubbles:true}))};bar.append(b)}const top=document.getElementById('altafTopBrand');if(top)top.after(bar);else document.body.prepend(bar);function sync(){for(const b of bar.children)b.setAttribute('aria-pressed',String(b.dataset.theme===root.dataset.studioTheme))}new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-studio-theme']});let saved='premium';try{saved=localStorage.getItem('altaf-studio-theme')||'premium'}catch{}select.value=saved==='amoled'?'amoled':'premium';select.dispatchEvent(new Event('change',{bubbles:true}));sync()})();
-</script></html>
+</script><style id="exportThemeContrast">
+html[data-studio-theme] #altafExportDialog{background:var(--home-bg)!important;color:var(--home-text)!important;border-color:var(--home-border)!important;color-scheme:inherit!important}
+html[data-studio-theme] #altafExportDialog :is(p,label,small,span){color:var(--home-muted)!important}
+html[data-studio-theme] #altafExportDialog :is(strong,h2,h3){color:var(--home-text)!important}
+html[data-studio-theme] #altafExportDialog :is(button,input,select){background:var(--home-control)!important;color:var(--home-text)!important;border-color:var(--home-border)!important}
+html[data-studio-theme] #altafExportDialog input::placeholder{color:var(--home-muted)!important;opacity:1}
+html[data-studio-theme] #altafExportDialog #sheetAll{background:#176b62!important;color:#fff!important}
+html[data-studio-theme] #altafExportDialog button:disabled{opacity:.55!important;color:var(--home-muted)!important}
+html[data-studio-theme] #altafExportDialog button:focus-visible,html[data-studio-theme] #altafExportDialog input:focus-visible{outline:2px solid var(--home-accent);outline-offset:2px}
+</style></html>
 
 <!-- AT Designer Android rebuild: Premium Light -->
