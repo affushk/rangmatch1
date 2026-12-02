@@ -2130,7 +2130,7 @@ function applyStudioTheme(value){
   document.documentElement.dataset.studioTheme=selected;studioTheme.value=selected;
   try{localStorage.setItem('altaf-studio-theme',selected)}catch{}
 }
-applyStudioTheme('premium');
+applyStudioTheme((()=>{try{return localStorage.getItem('altaf-studio-theme')||'premium'}catch{return 'premium'}})());
 studioTheme.onchange=()=>applyStudioTheme(studioTheme.value);
 
 
@@ -2781,6 +2781,22 @@ tiles(m,'modeTiles',{manual:'⚒ Manual',auto:'✦ Automatic'});tiles(c,'countTi
 #easyHome label,#easyHome label *:not(select),#easyHome .easyHead,#easyHome .easyHead *{color:#f5f5f5!important}#easyHome small,#easyHome #simpleHint,#easyHome .easyHead small{color:#bcbcbc!important}#easyHome .uploadTile small{color:#bcbcbc!important}#easyHome .modeTiles svg,#easyHome .uploadTile svg{width:30px;height:30px}#easyHome .pickLabel svg{width:19px;height:19px;vertical-align:middle;margin-right:6px}#easyHome .pickLabel{color:#bcbcbc!important}#easyHome #homeStyle{background:#252525!important;color:#fff!important}#easyHome .modeTiles button{border-color:#454545!important}#easyHome .modeTiles button[aria-pressed=true]{border-color:#9cc9be!important}
 </style><script>
 (()=>{const h=document.getElementById('easyHome');if(!h)return;const svg=(paths)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';const drop=svg('<path d="m14 5 5 5M16 3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L8 21H3v-5Z"/>');const upload=svg('<path d="M7 17H6a5 5 0 0 1-1-10 7 7 0 0 1 13-1 5 5 0 0 1 1 10h-2M12 21V11m-4 4 4-4 4 4"/>');const u=h.querySelector('.uploadTile span');if(u)u.innerHTML=upload;const m=h.querySelectorAll('.modeTiles button span');if(m[1])m[1].innerHTML=drop;const picks=document.getElementById('simplePicks');function icons(){picks?.querySelectorAll('.pickLabel').forEach(e=>{if(!e.querySelector('svg'))e.innerHTML=drop+'Pick colour'})}if(picks)new MutationObserver(icons).observe(picks,{childList:true,subtree:true});icons();const head=h.querySelector('.easyHead');if(head){const title=head.querySelector('strong,h1,h2,h3,b');if(title)title.textContent='ALTAF COLOURWAY LAB';}document.documentElement.style.colorScheme='dark';})();
+</script><style id="unifiedTheme">
+html[data-studio-theme="premium"]{color-scheme:light!important;--home-bg:#fff;--home-text:#202b30;--home-muted:#56646a;--home-control:#f5f7f6;--home-border:#d4dedb;--home-active:#e0f0eb;--home-accent:#176b62}
+html[data-studio-theme="amoled"]{color-scheme:dark!important;--home-bg:#1b1b1b;--home-text:#f5f5f5;--home-muted:#bcbcbc;--home-control:#252525;--home-border:#454545;--home-active:#253a35;--home-accent:#a9e6d9}
+html[data-studio-theme] #easyHome{background:var(--home-bg)!important;color:var(--home-text)!important;border-color:var(--home-border)!important;color-scheme:inherit!important}
+html[data-studio-theme] #easyHome :is(label,strong,h1,h2,h3,span,div){color:var(--home-text)!important}
+html[data-studio-theme] #easyHome :is(small,#homeStatus,#simpleHint,.pickLabel){color:var(--home-muted)!important}
+html[data-studio-theme] #easyHome :is(button,select,#homeStyle,.uploadTile,.modeTiles button,.countTiles button){background:var(--home-control)!important;color:var(--home-text)!important;border-color:var(--home-border)!important}
+html[data-studio-theme] #easyHome button[aria-pressed=true]{background:var(--home-active)!important;color:var(--home-accent)!important;border-color:var(--home-accent)!important}
+html[data-studio-theme] #easyHome #simplePicks button{background:transparent!important}
+html[data-studio-theme] #easyHome #homeGenerate{background:#176b62!important;color:white!important}
+html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted)!important}
+#themeSwitch{display:flex;gap:6px;padding:8px 12px;justify-content:flex-end;background:var(--home-bg);color:var(--home-text)}
+#themeSwitch button{padding:7px 16px;border:1px solid var(--home-border)!important;background:var(--home-control)!important;color:var(--home-text)!important;border-radius:9px}
+#themeSwitch button[aria-pressed=true]{background:var(--home-active)!important;color:var(--home-accent)!important;border-color:var(--home-accent)!important}
+</style><script>
+(()=>{const root=document.documentElement;root.style.removeProperty('color-scheme');const select=document.getElementById('studioTheme');select.replaceChildren(new Option('Light','premium'),new Option('Dark','amoled'));const bar=document.createElement('div');bar.id='themeSwitch';bar.setAttribute('aria-label','Website theme');for(const [v,t] of [['premium','☀ Light'],['amoled','☾ Dark']]){const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.theme=v;b.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change',{bubbles:true}))};bar.append(b)}const top=document.getElementById('altafTopBrand');if(top)top.after(bar);else document.body.prepend(bar);function sync(){for(const b of bar.children)b.setAttribute('aria-pressed',String(b.dataset.theme===root.dataset.studioTheme))}new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-studio-theme']});let saved='premium';try{saved=localStorage.getItem('altaf-studio-theme')||'premium'}catch{}select.value=saved==='amoled'?'amoled':'premium';select.dispatchEvent(new Event('change',{bubbles:true}));sync()})();
 </script></html>
 
 <!-- AT Designer Android rebuild: Premium Light -->
