@@ -923,6 +923,12 @@ function textileRole(ink,i){
 function textileRolePalette(defaults,manual){
  const ground=parseInt((el('lock0').checked&&sources[0]!=null?hex(sources[0]):manual?.[0]||defaults[0]).slice(1),16);
  const out=[hex(ground)],used=[ground];
+ // Reserve all user-controlled inks before choosing automatic companions.
+ for(let i=1;i<sources.length;i++){
+  if(sources[i]==null)continue;
+  if(el('lock'+i).checked)used.push(sources[i]);
+  else if(manual?.[i])used.push(parseInt(manual[i].slice(1),16));
+ }
  for(let i=1;i<Math.max(defaults.length,sources.length);i++){
   if(sources[i]==null||el('lock'+i).checked||manual?.[i]){out.push(sources[i]!=null&&el('lock'+i).checked?hex(sources[i]):manual?.[i]||defaults[i%defaults.length]);if(sources[i]!=null)used.push(parseInt(out[i].slice(1),16));continue}
   const role=textileRole(sources[i],i),base=parseInt(defaults[i%defaults.length].slice(1),16),dark=luminance(ground)<.25;
@@ -932,7 +938,9 @@ function textileRolePalette(defaults,manual){
   for(const anchor of anchors)for(const end of [0,0xffffff])for(let j=0;j<=8;j++){
    const candidate=mixInk(anchor,end,j/16);
    const separation=Math.min(...used.map(k=>distance(k,candidate)));
-   const value=2*Math.min(1,inkContrast(ground,candidate)/(leaf?2.1:2.8))+Math.min(1,separation/75)-.65*distance(candidate,anchor)/255-.18*distance(candidate,base)/255;
+   const originalContrast=inkContrast(sources[0]??ground,sources[i]);
+   const desired=Math.max(leaf?2.1:2.8,Math.min(4.5,originalContrast));
+   const value=2*Math.min(1,inkContrast(ground,candidate)/desired)+1.4*Math.min(1,separation/75)-.65*distance(candidate,anchor)/255-.18*distance(candidate,base)/255;
    if(value>score){score=value;best=candidate}
   }
   used.push(best);out.push(hex(best));
