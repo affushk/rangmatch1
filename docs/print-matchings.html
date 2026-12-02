@@ -2779,59 +2779,71 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
 })();
 </script><script>
 (function(){
-const g=id=>document.getElementById(id),home=g('easyHome'),style=g('homeStyle'),generate=g('homeGenerate');
-let manual=false,chosen=[],count=1,generating=false,pending=false;
-function setPending(value){pending=value;document.documentElement.classList.toggle('manualPending',value);if(value){if(g('hero').hidden)openHero();g('viewOriginal').click();}}
-function markPending(){if(manual)setPending(true);}
-function missing(){return Array.from({length:count},(_,i)=>chosen[i]).filter(v=>v==null).length;}
-function updateGenerate(){generate.disabled=generating||(manual&&missing()>0);}
-const panel=document.createElement('div');panel.style.cssText='grid-column:1/-1;display:grid;gap:8px';
-panel.innerHTML='<label>2. Matching mode <select id="simpleMode"><option value="auto">Automatic</option><option value="manual">Manual colour selection</option></select></label><div id="simpleManual" hidden><label>3. How many colours? <select id="simpleCount">'+Array.from({length:16},(_,i)=>'<option>'+(i+1)+'</option>').join('')+'</select></label><div id="simplePicks"></div><small id="simpleHint">Pick colours from the original design.</small></div>';
-home.insertBefore(panel,style);home.querySelector('.easyHead small').textContent='1. Upload · 2. Mode · 3. Colours · 4. Style · 5. Generate';
-const oldGenerate=generate.onclick,oldAssign=assignRoleColour,make=g('make'),existingMake=make.onclick;
-const pickerNotice=document.createElement('p');pickerNotice.hidden=true;pickerNotice.setAttribute('role','status');pickerNotice.style.cssText='padding:8px;margin:4px 0;font-weight:700';g('hero').prepend(pickerNotice);
-function closePickerNotice(){pickerNotice.hidden=true;}
-function startHomePick(i){
- delete home.dataset.advancedMode;
- const state=g('upload').dataset.uploadState;
- if(state==='opening'||state==='failed'||!original){g('simpleHint').textContent=state==='failed'?'Upload did not finish. Check Step 1 and choose the file again.':'Wait until the design opens.';return;}
- if(document.querySelector('.layout > aside.open'))setTools(false);
- if(g('hero').hidden)openHero();
- g('method').value='full';activeRole=i;armRolePicker(true);g('viewOriginal').click();
- pickerNotice.textContent='Picking colour '+(i+1)+' · Tap a colour on the original design';pickerNotice.hidden=false;
- g('simpleHint').textContent=pickerNotice.textContent;g('hero').scrollIntoView({block:'start'});
-}
-function refresh(){updateGenerate();g('simpleManual').hidden=!manual;g('simplePicks').replaceChildren();if(!manual)return;for(let i=0;i<count;i++){const b=document.createElement('button');b.type='button';const colour=chosen[i]==null?null:hex(chosen[i]);const swatch=document.createElement('span'),label=document.createElement('span'),caption=document.createElement('span');swatch.className='swatch';swatch.style.setProperty('background-color',colour||'transparent','important');swatch.style.border='1px solid var(--home-border,#929292)';swatch.setAttribute('aria-hidden','true');label.textContent='Colour '+(i+1);caption.className='manualPickCaption';caption.textContent=colour||'Pick colour';b.setAttribute('aria-label',label.textContent+(colour?' picked '+colour+', tap to change':', pick colour'));b.append(swatch,label,caption);b.onclick=e=>{e.preventDefault();e.stopPropagation();startHomePick(i);};g('simplePicks').append(b)}}
-function setup(){homeExact=true;g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(count);if(['Smart Botanical','Mono','Contrast'].includes(g('mood').value))g('mood').value='Dark Rich Market';layerPicks=Array.from({length:count},(_,i)=>chosen[i]??null);syncPicks();for(let i=0;i<count;i++)g('lock'+i).checked=false;}
-g('simpleMode').onchange=()=>{manual=g('simpleMode').value==='manual';delete home.dataset.advancedMode;if(style.value==='custom'){style.value='Smart Botanical';style.dispatchEvent(new Event('change'));}chosen=[];armRolePicker(false);closePickerNotice();if(manual){setup();markPending();}else{homeExact=false;setPending(false);}refresh();};
-g('simpleCount').onchange=()=>{count=Number(g('simpleCount').value);chosen=chosen.slice(0,count);armRolePicker(false);closePickerNotice();setup();markPending();refresh();};
-assignRoleColour=function(k){if(!manual||!pickingRole)return oldAssign(k);if(chosen.some((v,i)=>v===k&&i!==activeRole)){g('simpleHint').textContent='Already selected. Pick another colour.';return;}chosen[activeRole]=k;setup();armRolePicker(false);closePickerNotice();markPending();refresh();g('simpleHint').textContent='Colour '+(activeRole+1)+' selected: '+hex(k)+'. '+(missing()?'Pick the next colour.':'Ready to generate.');home.scrollIntoView({block:'start'});};
-g('upload').addEventListener('change',()=>{chosen=[];closePickerNotice();markPending();refresh();});
-generate.onclick=async function(){if(home.dataset.advancedMode==='true')return oldGenerate.call(this);if(!manual){homeExact=false;if(style.value!=='custom'&&detectedHomeColours.length){g('method').value='full';g('slotCount').value=String(detectedHomeColours.length);layerPicks=detectedHomeColours.slice();syncPicks();}return oldGenerate.call(this);}if(generating||missing()||g('make').disabled)return;setup();generating=true;updateGenerate();g('homeStatus').textContent='Generating matchings…';try{await g('make').onclick({manualMatching:true});setPending(false);g('viewMatching').click();g('homeStatus').textContent='16 matchings ready';}catch(e){g('homeStatus').textContent='Matching failed: '+e.message;}finally{generating=false;updateGenerate();}};
-make.onclick=function(event){if(manual&&home.dataset.advancedMode!=='true'&&!event?.manualMatching)return generate.onclick();return existingMake.call(this,event);};
-refresh();
+ const g=id=>document.getElementById(id),home=g('easyHome'),style=g('homeStyle'),inner=g('easyStyle'),panel=g('easyAdvancedPanel'),status=g('status'),frame=source.parentElement;
+ const start=panel.parentElement,anchor=document.createComment('Advanced controls destination'),frameAnchor=document.createComment('Original picker destination'),statusAnchor=document.createComment('Status destination');
+ panel.before(anchor);frame.before(frameAnchor);status.before(statusAnchor);
+ const mode=document.createElement('select');mode.id='simpleMode';mode.hidden=true;mode.innerHTML='<option value="auto">Automatic</option><option value="manual">Manual</option>';
+ const tiles=document.createElement('div');tiles.className='modeTiles';tiles.setAttribute('aria-label','Matching mode');
+ const title=document.createElement('strong');title.textContent='Step 2 · Matching mode';style.before(title,mode,tiles);
+ const howMany=document.createElement('label');howMany.id='manualCountStep';howMany.hidden=true;howMany.textContent='Step 3 · How many colours to change?';
+ const countSelect=document.createElement('select');countSelect.id='manualCountChoice';countSelect.innerHTML='<option value="">Choose number of colours</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');howMany.append(countSelect);style.before(howMany);
+ const area=document.createElement('section');area.id='manualControlsMount';area.setAttribute('aria-label','Manual matching controls');area.hidden=true;
+ const heading=document.createElement('strong');heading.textContent='Step 4 · Colour Picker, Color Range & Layers';
+ const hint=document.createElement('p');hint.className='manualPickInstructions';hint.textContent='Choose a layer or colour below, then tap the original design to pick the colour.';
+ area.append(heading,hint);style.before(area);
+ const selectStyleTitle=document.createElement('label');selectStyleTitle.htmlFor='homeStyle';selectStyleTitle.textContent='Step 3 · Matching style (optional)';style.before(selectStyleTitle);
+ const upload=g('homeUpload');upload.classList.add('uploadTile');upload.innerHTML='<span aria-hidden="true">⇧</span><span>Step 1 · Upload Design</span><small>Choose your design file</small>';
+ const brand=home.querySelector('.easyHead');brand.querySelector('strong').textContent='ALTAF COLOURWAY LAB';brand.querySelector('small').textContent='Textile colour matching';
+ g('homeAdvanced').hidden=true;style.querySelector('option[value="custom"]')?.remove();
+ function setMode(v){
+   const wasManual=mode.value==='manual',manual=v==='manual';mode.value=v;
+   for(const button of tiles.children)button.setAttribute('aria-pressed',String(button.dataset.mode===v));
+   document.documentElement.classList.toggle('manualInline',manual);
+   howMany.hidden=!manual;area.hidden=!manual||!countSelect.value;style.hidden=selectStyleTitle.hidden=manual;homeExact=false;armRolePicker(false);
+   if(manual){
+    home.dataset.advancedMode='true';inner.value='custom';panel.hidden=false;
+    area.append(panel,frame,status);
+    if(start.classList.contains('open'))setTools(false);
+   }else{
+    delete home.dataset.advancedMode;anchor.after(panel);frameAnchor.after(frame);statusAnchor.after(status);panel.hidden=true;
+    if(wasManual){countSelect.value='';g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;}
+    inner.value=style.value;
+   }
+ }
+ for(const [v,label] of [['auto','Automatic'],['manual','Manual']]){
+  const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.mode=v;button.onclick=()=>setMode(v);tiles.append(button);
+ }
+ countSelect.onchange=()=>{if(!countSelect.value){area.hidden=true;return;}const count=Number(countSelect.value);g('slotCount').value=String(count);layerPicks=Array(count).fill(null);syncPicks();armRolePicker(false);area.hidden=false;if(original)render();};
+ mode.addEventListener('change',()=>setMode(mode.value));
+ const generate=g('homeGenerate'),originalGenerate=generate.onclick;
+ generate.onclick=function(){
+  if(g('upload').dataset.uploadState==='opening'||g('upload').dataset.uploadState==='failed')return;
+  if(mode.value==='manual'&&!countSelect.value){countSelect.focus();return;}
+  if(mode.value==='manual'&&g('method').value==='full'&&!g('manualLayerMode').checked&&!g('smartRange').checked&&sources.some((c,i)=>c==null&&i<Number(countSelect.value))){g('homeStatus').textContent='Pick all '+countSelect.value+' colours on the original design first.';return;}
+  if(mode.value==='auto'&&detectedHomeColours.length){homeExact=false;g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(detectedHomeColours.length);layerPicks=detectedHomeColours.slice();syncPicks();}
+  return originalGenerate.call(generate);
+ };
+ g('homeAdvanced').onclick=()=>setMode('manual');
+ document.addEventListener('click',e=>{
+  const cmd=e.target.closest?.('[data-cmd="layers"],[data-side-cmd="layers"]');if(!cmd)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(cmd.matches('[data-side-cmd="layers"]'))g('altafSideClose').click();
+  setMode('manual');if(!countSelect.value){countSelect.value=g('slotCount').value;area.hidden=false;}area.scrollIntoView({block:'start'});
+ },true);
+ setMode('auto');
 })();
 </script><style>
 #easyHome{background:#1b1b1b!important;color:#f5f5f5!important;border:1px solid #363636!important;border-radius:20px!important;padding:18px!important;gap:16px!important}#easyHome button,#easyHome select{background:#252525;color:#f5f5f5;border:1px solid #414141;border-radius:12px}#easyHome .easyHead{color:#fff}#easyHome .easyHead small{color:#aaa}#easyHome #homeGenerate{background:#176b63;color:white}#easyHome #simplePicks{display:grid;gap:8px}#easyHome #simplePicks button{width:100%;text-align:left;min-height:54px}#easyHome #simpleMode,#easyHome #simpleCount{display:none}#easyHome .modeTiles,#easyHome .countTiles{display:grid;gap:8px;grid-template-columns:repeat(2,1fr);margin:10px 0}#easyHome .countTiles{grid-template-columns:repeat(8,minmax(0,1fr))}#easyHome .countTiles button{padding:10px 0;min-width:0}#easyHome button[aria-pressed=true]{background:#dcece7;color:#176b63}#easyHome #simpleHint{color:#bbb}#easyHome .uploadTile{border:2px dashed #888!important;min-height:120px;width:100%;grid-column:1/-1}
-</style><script>
-(function(){const g=id=>document.getElementById(id),h=g('easyHome'),m=g('simpleMode'),c=g('simpleCount');if(!h||!m||!c)return;
-function tiles(sel,cls,labels){const box=document.createElement('div');box.className=cls;sel.parentElement.after(box);for(const o of sel.options){const b=document.createElement('button');b.type='button';b.textContent=labels?.[o.value]||o.textContent;b.onclick=()=>{sel.value=o.value;sel.dispatchEvent(new Event('change'));sync()};box.append(b)}function sync(){[...box.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(sel.selectedIndex===i)))}sel.addEventListener('change',sync);sync()}
-tiles(m,'modeTiles',{manual:'⚒ Manual',auto:'✦ Automatic'});tiles(c,'countTiles');h.querySelector('.easyHead small').textContent='Step-by-step textile colour matching';const upload=[...h.querySelectorAll('button,label')].find(e=>e.textContent.includes('Upload Design'));if(upload){upload.classList.add('uploadTile');upload.textContent='⇧  Step 1 — Upload Design';}const style=g('homeStyle');if(style){const l=document.createElement('div');const syncStep=()=>{l.textContent=m.value==='manual'?'Step 5 — Matching style':'Step 3 — Matching style (optional)';};m.addEventListener('change',syncStep);syncStep();style.before(l)}h.querySelectorAll('label').forEach(l=>{if(l.firstChild?.nodeType===3){l.firstChild.textContent=l.firstChild.textContent.replace('2. Matching mode','Step 2 — Matching Mode').replace('3. How many colours?','Step 3 — How many colours to change?')}});const picks=g('simplePicks');if(picks){const t=document.createElement('div');t.textContent='Step 4 — Pick Colours';t.style.margin='12px 0';picks.before(t)}
-})();
-</script><style>
+</style><style>
 #easyHome{display:flex!important;flex-direction:column!important;gap:14px!important;padding:16px!important;background:#1b1b1b!important;color:#f5f5f5!important;color-scheme:dark}
 #easyHome .easyHead{font-size:22px!important;font-weight:500!important}#easyHome .easyHead small{font-size:14px!important;margin-top:10px!important}
 #easyHome .uploadTile{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#1b1b1b!important;min-height:128px!important;color:white!important;font-size:17px!important}
 #easyHome .modeTiles{margin:4px 0 12px!important;gap:8px!important}#easyHome .modeTiles button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:84px;background:#1b1b1b!important;font-size:17px!important;color:white!important}#easyHome .modeTiles button[aria-pressed=true]{border:1px solid #9cc9be!important;background:#253a35!important}
 #easyHome label{font-size:17px!important;color:#fff!important;font-weight:500!important}#easyHome .countTiles{gap:6px!important;margin:12px 0!important}#easyHome .countTiles button{background:#242424!important;color:white!important;border:0!important;font-size:16px!important;min-height:42px!important}#easyHome .countTiles button[aria-pressed=true]{background:#dcece7!important;color:#176b63!important}
 #easyHome #simplePicks button{display:flex;align-items:center;gap:10px;background:transparent!important;border:0!important;padding:0!important;min-height:44px!important;color:white!important;font-size:17px!important}#easyHome #simplePicks button .swatch{width:38px;height:38px;border-radius:9px;flex:none}#easyHome #simplePicks button .pickLabel{margin-left:auto;font-size:14px;color:#aaa}
-</style><script>
-(()=>{const g=id=>document.getElementById(id),h=g('easyHome'),m=g('simpleMode');if(!h||!m)return;const head=h.querySelector('.easyHead');if(head){const small=head.querySelector('small');for(const n of head.childNodes)if(n.nodeType===3&&n.textContent.trim())n.textContent='ALTAF COLOURWAY LAB';if(small)small.textContent='Textile colour matching';}const u=h.querySelector('.uploadTile');if(u){u.replaceChildren();const icon=document.createElement('span');icon.textContent='⇧';icon.style.fontSize='30px';const title=document.createElement('span');title.textContent='Step 1 — Upload Design';const sub=document.createElement('small');sub.textContent='Choose your design file';sub.style.color='#aaa';u.append(icon,title,sub)}const tiles=h.querySelector('.modeTiles');if(tiles){const [a,b]=tiles.children;tiles.style.direction='ltr';b.style.order='-1';for(const [el,icon,label] of [[a,'✦','Automatic'],[b,'♢','Manual']]){el.replaceChildren();const i=document.createElement('span');i.textContent=icon;i.style.fontSize='23px';el.append(i,document.createTextNode(label))}}const counts=h.querySelector('.countTiles');if(counts){[...counts.children].slice(8).forEach(b=>b.hidden=true)}const picks=g('simplePicks');function decorate(){for(const b of picks.children){if(b.querySelector('.swatch'))continue;const text=b.textContent,match=text.match(/#[0-9a-f]{6}/i),sw=document.createElement('span'),label=document.createElement('span'),action=document.createElement('span');sw.className='swatch';sw.style.background=match?match[0]:'#353535';label.textContent=text.split(' · ')[0];action.className='pickLabel';action.textContent='♢ Pick colour';b.style.borderLeft='0';b.replaceChildren(sw,label,action)}}if(picks){new MutationObserver(decorate).observe(picks,{childList:true});decorate()}m.value='auto';m.dispatchEvent(new Event('change'));})();
-</script><style>
+</style><style>
 #easyHome label,#easyHome label *:not(select),#easyHome .easyHead,#easyHome .easyHead *{color:#f5f5f5!important}#easyHome small,#easyHome #simpleHint,#easyHome .easyHead small{color:#bcbcbc!important}#easyHome .uploadTile small{color:#bcbcbc!important}#easyHome .modeTiles svg,#easyHome .uploadTile svg{width:30px;height:30px}#easyHome .pickLabel svg{width:19px;height:19px;vertical-align:middle;margin-right:6px}#easyHome .pickLabel{color:#bcbcbc!important}#easyHome #homeStyle{background:#252525!important;color:#fff!important}#easyHome .modeTiles button{border-color:#454545!important}#easyHome .modeTiles button[aria-pressed=true]{border-color:#9cc9be!important}
-</style><script>
-(()=>{const h=document.getElementById('easyHome');if(!h)return;const svg=(paths)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';const drop=svg('<path d="m14 5 5 5M16 3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L8 21H3v-5Z"/>');const upload=svg('<path d="M7 17H6a5 5 0 0 1-1-10 7 7 0 0 1 13-1 5 5 0 0 1 1 10h-2M12 21V11m-4 4 4-4 4 4"/>');const u=h.querySelector('.uploadTile span');if(u)u.innerHTML=upload;const m=h.querySelectorAll('.modeTiles button span');if(m[1])m[1].innerHTML=drop;const picks=document.getElementById('simplePicks');function icons(){picks?.querySelectorAll('.pickLabel').forEach(e=>{if(!e.querySelector('svg'))e.innerHTML=drop+'Pick colour'})}if(picks)new MutationObserver(icons).observe(picks,{childList:true,subtree:true});icons();const head=h.querySelector('.easyHead');if(head){const title=head.querySelector('strong,h1,h2,h3,b');if(title)title.textContent='ALTAF COLOURWAY LAB';}document.documentElement.style.colorScheme='dark';})();
-</script><style id="unifiedTheme">
+</style><style id="unifiedTheme">
 html[data-studio-theme="premium"]{color-scheme:light!important;--home-bg:#fff;--home-text:#202b30;--home-muted:#56646a;--home-control:#f5f7f6;--home-border:#d4dedb;--home-active:#e0f0eb;--home-accent:#176b62}
 html[data-studio-theme="amoled"]{color-scheme:dark!important;--home-bg:#1b1b1b;--home-text:#f5f5f5;--home-muted:#bcbcbc;--home-control:#252525;--home-border:#454545;--home-active:#253a35;--home-accent:#a9e6d9}
 html[data-studio-theme] #easyHome{background:var(--home-bg)!important;color:var(--home-text)!important;border-color:var(--home-border)!important;color-scheme:inherit!important}
@@ -2848,6 +2860,7 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
 </style><script>
 (()=>{const root=document.documentElement;root.style.removeProperty('color-scheme');const select=document.getElementById('studioTheme');select.replaceChildren(new Option('Light','premium'),new Option('Dark','amoled'));const bar=document.createElement('div');bar.id='themeSwitch';bar.setAttribute('aria-label','Website theme');for(const [v,t] of [['premium','☀ Light'],['amoled','☾ Dark']]){const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.theme=v;b.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change',{bubbles:true}))};bar.append(b)}const top=document.getElementById('altafTopBrand');if(top)top.after(bar);else document.body.prepend(bar);function sync(){for(const b of bar.children)b.setAttribute('aria-pressed',String(b.dataset.theme===root.dataset.studioTheme))}new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-studio-theme']});let saved='premium';try{saved=localStorage.getItem('altaf-studio-theme')||'premium'}catch{}select.value=saved==='amoled'?'amoled':'premium';select.dispatchEvent(new Event('change',{bubbles:true}));sync()})();
 </script><style id="exportThemeContrast">
+#easyHome [hidden]{display:none!important}#manualControlsMount{scroll-margin-top:110px;min-width:0}#manualControlsMount .manualPickInstructions{font-size:14px;margin:6px 0}#manualControlsMount .frame{max-width:460px;margin-top:8px}#manualControlsMount #source{cursor:crosshair;width:100%;height:auto;object-fit:contain}html.manualInline #slotCountLabel{display:none!important}#manualControlsMount .row button,#manualControlsMount .row select{width:auto}#manualControlsMount .row{flex-wrap:wrap}#manualControlsMount .inkTolerance{min-width:0}html.manualInline :is(#easyStudio,#make){display:none!important}
 html.manualPending :is(#fit,#cardView,#viewCompare,#viewMatching,#split,#swatches,#prevMatching,#nextMatching,#matchingPosition,#heroMatch,#seam){display:none!important}
 #easyHome #homeGenerate:disabled{opacity:.5;cursor:not-allowed}#easyHome .manualPickCaption{margin-left:auto;font-size:14px;font-variant-numeric:tabular-nums}
 html[data-studio-theme] #altafExportDialog{background:var(--home-bg)!important;color:var(--home-text)!important;border-color:var(--home-border)!important;color-scheme:inherit!important}
