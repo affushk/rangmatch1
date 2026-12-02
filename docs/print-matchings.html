@@ -251,7 +251,7 @@ async function sample(){
   await image.decode();if(ticket)return;
   floralMaster=originalPhoto=image;source.width=640;source.height=360;ctx.drawImage(image,0,0,640,360);
 }
-function init(autoFamily=false){homeExact=false;smartGroups=makeSmartGroups();smartPickMode='replace';armRolePicker(false);zoomPoint=null;zoomLevel=0;setZoomTool(false);el('split').value=100;original=ctx.getImageData(0,0,source.width,source.height);counts=new Map();const d=original.data;for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;let k=key(d,i);if(!counts.has(k))counts.set(k,{n:0,i:i/4});counts.get(k).n++}
+function init(autoFamily=false){autoShadeArtwork=false;homeExact=false;smartGroups=makeSmartGroups();smartPickMode='replace';armRolePicker(false);zoomPoint=null;zoomLevel=0;setZoomTool(false);el('split').value=100;original=ctx.getImageData(0,0,source.width,source.height);counts=new Map();const d=original.data;for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;let k=key(d,i);if(!counts.has(k))counts.set(k,{n:0,i:i/4});counts.get(k).n++}
 let sorted=[...counts].sort((a,b)=>b[1].n-a[1].n);el('pick').replaceChildren(...sorted.slice(0,24).map(([k])=>new Option(hex(k),k)));seed=sorted[0]?.[1].i??0;
   if(autoFamily&&sorted.length){
     // Dominant fabric ground colour decides the default family; no user palette is modified.
@@ -664,8 +664,9 @@ function refreshEditor(){
     return;
   }
   el('allLayerInkEditor').hidden=true;
-  roles.forEach((role,i)=>el('ink'+i).parentElement.firstChild.textContent=role+' ');
-  const index=Number(el('editIndex').value),full=el('method').value==='full';
+  const index=Number(el('editIndex').value),full=el('method').value==='full',profile=cards[index].shaded;
+  const displayRoles=profile?.warmFloral?['Ground','Pink flower family','Pale petal family','Warm bloom family','Leaf family','Violet detail family']:roles;
+  roles.forEach((role,i)=>el('ink'+i).parentElement.firstChild.textContent=(displayRoles[i]||role)+' ');
   el('layerTarget').value=cards[index].inks[0];
   el('layerMatch').value=String(index);
   const pair=document.querySelector('.rowInks');
@@ -673,8 +674,8 @@ function refreshEditor(){
   if(selectedLayer()>=0){const old=hex(Number(el('pick').value));el('inkPair').textContent=old+' → '+cards[index].inks[0];el('inkOld').style.background=old;el('inkNew').style.background=cards[index].inks[0]}
   roles.forEach((role,i)=>{
     const field=el('ink'+i);
-    field.parentElement.hidden=i>=(full?pickCount():1);
-    field.disabled=full&&(sources[i]==null||el('lock'+i).checked);
+    field.parentElement.hidden=i>=(profile?cards[index].inks.length:full?pickCount():1);
+    field.disabled=full&&((!profile&&sources[i]==null)||el('lock'+i).checked);
     if(cards[index].inks[i])field.value=cards[index].inks[i];
   });
 }
@@ -1112,7 +1113,7 @@ function renderManual(){
       const i=4*(y*source.width+x),d=manualDelta(file,picks,targets,Math.floor((x+.5)*file.w/source.width),Math.floor((y+.5)*file.h/source.height));
       for(let k=0;k<3;k++)img.data[i+k]+=d[k];
     }
-    const card=cards[j];card.canvas.width=source.width;card.canvas.height=source.height;card.canvas.getContext('2d').putImageData(img,0,0);card.inks=inks.length?inks:[palettes[el('mood').value][j]];card.code.textContent=card.inks[0];
+    const card=cards[j];card.shaded=null;card.shadeName=null;card.canvas.width=source.width;card.canvas.height=source.height;card.canvas.getContext('2d').putImageData(img,0,0);card.inks=inks.length?inks:[palettes[el('mood').value][j]];card.code.textContent=card.inks[0];
   }
   refreshBoard();refreshEditor();inspect();drawHero();
 }
@@ -1178,7 +1179,8 @@ function* renderSteps(){
   const hits=scope>=0?Array.from({length:source.width*source.height},(_,i)=>scopedColour(tiffSource,scope,
     Math.floor((i%source.width+.5)*tiffSource.w/source.width),Math.floor((Math.floor(i/source.width)+.5)*tiffSource.h/source.height),
     Number(el('pick').value),Number(el('tolerance').value),rangeRule)):null;
-  const map=hits|| (full?roleMap(original.data,sources,Number(el('tolerance').value),family==='Contrast',slotTolerance):range?Uint8Array.from({length:source.width*source.height},(_,i)=>{
+  const shaded=chooseShadeProfile();
+  const map=shaded?new Uint8Array(0):hits|| (full?roleMap(original.data,sources,Number(el('tolerance').value),family==='Contrast',slotTolerance):range?Uint8Array.from({length:source.width*source.height},(_,i)=>{
     const x=Math.floor((i%source.width+.5)*rangeRule.w/source.width),y=Math.floor((Math.floor(i/source.width)+.5)*rangeRule.h/source.height);
     return original.data[4*i+3]&&rangeRule.inside(x,y)&&rangeRule.accepts(key(original.data,4*i))?1:0;
   }):selection());
@@ -1214,6 +1216,8 @@ function* renderSteps(){
     const ramp=full&&family==='Mono'&&!smartRangeActive()?monoRamp(parseInt(targets[0].slice(1),16)):null;
     const img=new ImageData(new Uint8ClampedArray(original.data),source.width,source.height);
     const previewCache=new Map(),smartPreview=smartRangeActive();
+    if(shaded)targets=shadedTargets(shaded,family,j,defaults,edits.get(editKey(j)));
+    if(shaded)shadeRaster(img,shaded,targets);
     for(let i=0;i<map.length;i++){
       if(hits){if(hits[i])tintComposite(img.data,i*4,hits[i],tint(hits[i].colour,sourceInk,values[0]));continue}
       if(softBotanicalActive()&&original.data[i*4+3]){const p=key(original.data,i*4);let v=previewCache.get(p);if(v===undefined){v=softBotanical(p,sources,values);if(previewCache.size<262144)previewCache.set(p,v)}img.data[i*4]=v>>16;img.data[i*4+1]=v>>8&255;img.data[i*4+2]=v&255;continue}
@@ -1226,7 +1230,9 @@ function* renderSteps(){
     }
     const {canvas,code}=cards[j];canvas.width=source.width;canvas.height=source.height;
     canvas.getContext('2d').putImageData(img,0,0);
-    cards[j].inks=targets.map((c,i)=>full&&values[i]==null&&sources[i]!=null?hex(sources[i]):c);
+    cards[j].shaded=shaded;
+    cards[j].shadeName=shaded?.warmFloral&&family==='Dark'?shadedDarkNames[j]:null;
+    cards[j].inks=shaded?targets:targets.map((c,i)=>full&&values[i]==null&&sources[i]!=null?hex(sources[i]):c);
     code.textContent=cards[j].inks[0];
     yield j+1;
   }
@@ -1869,7 +1875,9 @@ async function saveSingleRaster(format){
  const values=cards[index].inks.map((c,i)=>el('lock'+i).checked||sources[i]==null?null:parseInt(c.slice(1),16)),tol=Number(el('tolerance').value),smart=smartRangeActive(),contrast=el('mood').value==='Contrast',classify=contrast&&!smart?contrastClassifier(sources,tol,slotTolerance):null,ramp=el('mood').value==='Mono'&&!smart?monoRamp(parseInt(cards[index].inks[0].slice(1),16)):null,cache=new Map();
  const ink=Number(el('pick').value),groundTarget=parseInt(cards[index].inks[0].slice(1),16),rule=mode==='range'?buildRange():null;
  const connected=mode!=='full'&&!rule&&el('area').value==='one'?selection():null, gated=!!rule||!!connected;
- for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const k=key(d,i);if(mode!=='full'){const p=i/4,x=gated?Math.floor((p%canvas.width+.5)*source.width/canvas.width):0,y=gated?Math.floor((Math.floor(p/canvas.width)+.5)*source.height/canvas.height):0;if(rule?rule.inside(x,y)&&rule.accepts(k):(!connected||connected[y*source.width+x])&&Math.abs((k>>16)-(ink>>16))<=tol&&Math.abs((k>>8&255)-(ink>>8&255))<=tol&&Math.abs((k&255)-(ink&255))<=tol){const v=rule?rangeTint(k,ink,groundTarget):detailColour(k,ink,groundTarget);d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}continue}let v;if(cache.has(k))v=cache.get(k);else if(softBotanicalActive()){v=softBotanical(k,sources,values);if(cache.size<1048576)cache.set(k,v)}else{const role=smart?smartClassify(k,sources):classify?classify(k):nearestInk(k,sources,tol,slotTolerance),edge=smart&&role<0?smartEdgeMix(k,sources):null,target=values[role];v=edge?smartOutput(k,sources,values,edge):target==null?(role<0&&ramp?monoShade(k,ramp):k):smart?smartTint(k,sources[role],target,role,sources,values):contrast?rangeTint(k,sources[role],target):detailColour(k,sources[role],target);if(cache.size<1048576)cache.set(k,v)}d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}
+ const shaded=cards[index].shaded;
+ if(shaded)shadeRaster(img,shaded,cards[index].inks);
+ else for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const k=key(d,i);if(mode!=='full'){const p=i/4,x=gated?Math.floor((p%canvas.width+.5)*source.width/canvas.width):0,y=gated?Math.floor((Math.floor(p/canvas.width)+.5)*source.height/canvas.height):0;if(rule?rule.inside(x,y)&&rule.accepts(k):(!connected||connected[y*source.width+x])&&Math.abs((k>>16)-(ink>>16))<=tol&&Math.abs((k>>8&255)-(ink>>8&255))<=tol&&Math.abs((k&255)-(ink&255))<=tol){const v=rule?rangeTint(k,ink,groundTarget):detailColour(k,ink,groundTarget);d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}continue}let v;if(cache.has(k))v=cache.get(k);else if(softBotanicalActive()){v=softBotanical(k,sources,values);if(cache.size<1048576)cache.set(k,v)}else{const role=smart?smartClassify(k,sources):classify?classify(k):nearestInk(k,sources,tol,slotTolerance),edge=smart&&role<0?smartEdgeMix(k,sources):null,target=values[role];v=edge?smartOutput(k,sources,values,edge):target==null?(role<0&&ramp?monoShade(k,ramp):k):smart?smartTint(k,sources[role],target,role,sources,values):contrast?rangeTint(k,sources[role],target):detailColour(k,sources[role],target);if(cache.size<1048576)cache.set(k,v)}d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}
  g.putImageData(img,0,0);let blob=format==='tif'?new Blob(rasterTiffParts(img),{type:'image/tiff'}):await new Promise(resolve=>canvas.toBlob(resolve,format==='jpg'?'image/jpeg':'image/png',.98));if(!blob)throw Error('Image encoding failed');if(format==='png')blob=await png300(blob);
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(el('design').value.trim()||'Altaf')+'-M'+(index+1)+'.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);status.textContent='Export prepared: '+canvas.width+' × '+canvas.height+' px · M'+(index+1);
  }catch(e){status.textContent=e.message}
@@ -1983,13 +1991,14 @@ function drawHero(skipThumbnails=false){
       g.putImageData(img,0,0);
     }else{g.imageSmoothingQuality="high";g.drawImage(originalPhoto||source,sx,sy,cropW,cropH,0,0,cw,ch);img=g.getImageData(0,0,cw,ch)}
     const scope=selectedLayer(),full=el('method').value==='full',ink=Number(el('pick').value),tol=Number(el('tolerance').value);
-    const values=card.inks.map(c=>parseInt(c.slice(1),16)),rolesAt=full?roleMap(img.data,sources,tol,el('mood').value==='Contrast',slotTolerance):null;
+    const values=card.inks.map(c=>parseInt(c.slice(1),16)),rolesAt=full&&!card.shaded?roleMap(img.data,sources,tol,el('mood').value==='Contrast',slotTolerance):null;
     const ramp=full&&el('mood').value==='Mono'&&!smartRangeActive()?monoRamp(values[0]):null;
     const tint=rangeRule||(full&&el('mood').value==='Contrast')?rangeTint:detailColour;
     const connected=!rangeRule&&!full&&scope<0&&el('area').value==='one'?selection():null;
     const manualPreviewPicks=manualActive()?manualSelected():[];
     const softZoom=softBotanicalActive(),softValues=values.map((v,i)=>el("lock"+i).checked?null:v),softCache=new Map();
-    for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
+    if(card.shaded)shadeRaster(img,card.shaded,card.inks);
+    else for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
       const i=4*(y*cw+x),colour=key(img.data,i);
       if(manualActive()){const d=manualDelta(file,manualPreviewPicks,values,xs[x],ys[y]);for(let k=0;k<3;k++)img.data[i+k]+=d[k];continue}
       if(rangeRule&&!rangeRule.inside(Math.floor(xs[x]*rangeRule.w/w),Math.floor(ys[y]*rangeRule.h/h)))continue;
@@ -2015,9 +2024,9 @@ function drawHero(skipThumbnails=false){
   el('zoomHero').textContent=zoomPoint?'Fit design':'100% zoom';
   if(!zoomInteractive&&!skipThumbnails)for(let i=0;i<cards.length;i++){
     const btn=el('swatches').children[i];const inks=cards[i].inks;
-    const visible=manualActive()?inks:inks.filter((_,k)=>sources[k]!=null);
+    const visible=manualActive()||cards[i].shaded?inks:inks.filter((_,k)=>sources[k]!=null);
     const thumb=btn.firstChild;if(thumb instanceof HTMLCanvasElement&&cards[i]?.canvas?.width){const g=thumb.getContext('2d');g.clearRect(0,0,thumb.width,thumb.height);const sourceCanvas=cards[i].canvas;const scale=Math.min(thumb.width/sourceCanvas.width,thumb.height/sourceCanvas.height);const w=sourceCanvas.width*scale,h=sourceCanvas.height*scale;g.drawImage(sourceCanvas,(thumb.width-w)/2,(thumb.height-h)/2,w,h)}
-    const name=monoActive?'Mono':(curatedNamesV26[el('mood').value]?.[i]||themes[i][0]);
+    const name=cards[i].shadeName||(monoActive?'Mono':(curatedNamesV26[el('mood').value]?.[i]||themes[i][0]));
     btn.title=name+' · '+visible.join(' / ');
     if(btn.lastChild.nodeType===3)btn.lastChild.textContent='M'+(i+1)+' · '+name;btn.setAttribute('aria-pressed',String(i===activeMatching));
   }
@@ -2230,7 +2239,7 @@ async function startWorkspace(){
 let historyStates=[],historyPosition=-1,historyRestoring=false;
 const historyFields=['smartRange','method','mood','slotCount','manualLayerMode','layerChoice','pick','area','tolerance','rangeAuto','rangeShow','exportMode',...Array.from({length:16},(_,i)=>'lock'+i),'smartEdge'];
 function snapshotStudio(){
-  return JSON.stringify({fields:historyFields.map(id=>{const node=el(id);return node.type==='checkbox'?node.checked:node.value}),smartGroups,picks:layerPicks,mono:monoPicks,tolerances:slotTolerance,seed,manual:[...manualLayers],edits:[...edits]});
+  return JSON.stringify({fields:historyFields.map(id=>{const node=el(id);return node.type==='checkbox'?node.checked:node.value}),smartGroups,picks:layerPicks,mono:monoPicks,tolerances:slotTolerance,autoShade:autoShadeArtwork,seed,manual:[...manualLayers],edits:[...edits]});
 }
 function historyButtons(){el('undoStudio').disabled=historyPosition<=0;el('redoStudio').disabled=historyPosition>=historyStates.length-1}
 function historyReset(){historyStates=[];historyPosition=-1;historyButtons()}
@@ -2246,6 +2255,7 @@ function historyMove(step){
  try{
   const layer=Number(state.fields[5]);if(tiffSource?.layers?.[layer]&&state.fields[1]!=='full')activateLayer(layer);
   historyFields.forEach((id,i)=>{const node=el(id),v=state.fields[i];if(node.type==='checkbox')node.checked=v;else{if(id==='pick'&&v&&!Array.from(node.options).some(o=>o.value===v))node.add(new Option(hex(Number(v)),v));node.value=v}});
+  autoShadeArtwork=!!state.autoShade&&el('simpleMode')?.value!=='manual';
   smartGroups=state.smartGroups||makeSmartGroups();layerPicks=state.picks;monoPicks=state.mono;slotTolerance.splice(0,slotTolerance.length,...state.tolerances);seed=state.seed;manualLayers.clear();state.manual.forEach(([k,v])=>manualLayers.set(k,v));edits.clear();state.edits.forEach(([k,v])=>edits.set(k,v));syncPicks();historyPosition=pos;render();
  }finally{historyRestoring=false;historyButtons()}
 }
@@ -2324,6 +2334,109 @@ function botanicalRGB(L,a,b){
  let v=rgb(1);if(v.some(x=>x<-.00001||x>1.00001)){let lo=0,hi=1;for(let i=0;i<10;i++){const m=(lo+hi)/2;if(rgb(m).every(x=>x>=0&&x<=1))lo=m;else hi=m}v=rgb(lo)}
  return v.reduce((n,x)=>n*256+Math.round(255*Math.max(0,Math.min(1,x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055))),0);
 }
+
+/* Automatic shaded raster Full Print: soft colour families, not exact JPEG pixels. */
+let autoShadeArtwork=false;
+const autoShadeProfiles=new WeakMap();
+const shadedDarkNames=[
+ 'Midnight Navy / Dusty Coral','Wine / Antique Blush','Bottle Green / Apricot','Royal Plum / Old Rose',
+ 'Espresso / Terracotta','Deep Teal / Lavender','Charcoal / Rosewood','Dark Olive / Saffron',
+ 'Oxblood / Soft Peach','Indigo / Powder Violet','Mulberry / Champagne','Ink Slate / Dusty Blue',
+ 'Petrol Blue / Warm Rose','Forest / Soft Lilac','Tobacco / Muted Mauve','Onyx / Peach Orchid'
+];
+const shadedDarkRows=[
+ '172D4A D98C87 F2DAB8 DC9E5F 8DAFA1 9688AD','592735 CF9AAE F2DDC7 CE955F 97A789 886C91',
+ '193C35 DEA288 F2D9AE D48469 A5B18B 9B83A7','43264F CB91A9 EBD5BF D89A70 A7B89D 907CB5',
+ '45302B CD887A EDCE9B BE7858 9FA68C A5869F','173F49 BD9AC7 EADAC1 D49B79 98B5A3 987DB1',
+ '303137 D993A7 EEE1C8 CF9A68 A7AFA0 A491BA','454722 D8A09D EAD7A1 CE9754 A7A883 9A7B91',
+ '682C31 E0A5A0 F2D7BB D59C75 A5AB8F A48DB0','29376B BDA0CD F0DBB5 D59A74 92B1AE 817DAE',
+ '512A48 D7A1BA EEDBCC D89E78 A8A784 A18CB0','324756 97AEC5 F1D9BF C8906D 9BAF96 A686A5',
+ '173B5C D493A5 EADBBC D4A270 91AC9D 9C8DBD','283B30 BD94B5 E6D5AE C69363 A8B49B 8E78A7',
+ '604224 C496B0 EED8BD CF9A69 9CA88F 9580A9','25262D CD92B4 F0DAC3 DA9B76 A0B2A3 A08BB9'
+];
+const warmFloralAnchors=[0xEF6982,0xFAD7AD,0xF89A69,0xAAB269,0x726A88],warmFloralHue=[8,68,52,115,307],warmFloralSpread=[24,22,19,34,30];
+function shadeEase(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
+function shadeHue(a,b){return (Math.atan2(b,a)*180/Math.PI+360)%360}
+function shadeHueGap(a,b){return Math.abs((a-b+540)%360-180)}
+function shadeGroundDistance(p,g){return Math.hypot(.84*(p[0]-g[0]),.8*(p[1]-g[1]),.85*(p[2]-g[2]))}
+function chooseShadeProfile(){
+ if(!autoShadeArtwork||!original||!originalPhoto||tiffSource||originalPhoto===floralMaster||el('method').value!=='full'||counts.size<=32)return null;
+ if(autoShadeProfiles.has(original))return autoShadeProfiles.get(original);
+ const inks=detectedHomeColours.slice(0,16),data=original.data;
+ const exact=inks.reduce((n,k)=>n+(counts.get(k)?.n||0),0);
+ if(inks.length<2||exact>.985*data.length/4){autoShadeProfiles.set(original,null);return null}
+ const dominant=inks[0],g=botanicalLab(dominant),step=Math.max(1,Math.floor(data.length/4/14000));
+ let total=0,close=0,pinks=0,warm=0,greens=0;
+ for(let i=0;i<data.length/4;i+=step){
+  if(data[4*i+3]<210)continue;
+  total++;const p=botanicalLab(key(data,4*i));
+  if(shadeGroundDistance(p,g)<15){close++;continue}
+  const h=shadeHue(p[1],p[2]),c=Math.hypot(p[1],p[2]);
+  if(c>=19&&(h<31||h>333))pinks++;
+  if(c>=19&&h>=35&&h<85)warm++;
+  if(c>=10&&h>=92&&h<=155)greens++;
+ }
+ const groundDefined=close>=.14*total;
+ const warmFloral=groundDefined&&g[1]<-3&&g[2]>6&&pinks>=.028*total&&warm>=.047*total&&greens>=.022*total;
+ const profile={g,inks,groundDefined,warmFloral,lab:(warmFloral?warmFloralAnchors:inks).map(botanicalLab),memo:new Map()};
+ autoShadeProfiles.set(original,profile);return profile;
+}
+function shadedTargets(profile,family,index,defaults,editsForMatching){
+ const dark=profile.warmFloral&&family==='Dark';
+ let out;
+ if(dark)out=shadedDarkRows[index].split(' ').map(k=>'#'+k);
+ else if(profile.warmFloral){
+  const [ground,light,warm,accent,deep]=defaults;
+  // Keep leaf and violet notes separate from the petal choices.
+  const pale=family==='Light',leaf=pale?0x5F7969:family==='Bright'?0x648C81:0x9BAF96;
+  const purple=pale?0x725B85:family==='Bright'?0x73548D:0x9581A4;
+  out=[ground,warm||light,light,deep||warm||light,hex(mixInk(leaf,parseInt((accent||light).slice(1),16),.27)),hex(mixInk(purple,parseInt((deep||light).slice(1),16),.22))];
+ }else{
+  const motif=defaults.slice(1);
+  out=profile.inks.map((_,i)=>i?motif[(i-1)%motif.length]:defaults[0]);
+ }
+ return out.map((c,i)=>el('lock'+i).checked?hex(i===0?profile.inks[0]:profile.warmFloral?warmFloralAnchors[i-1]:profile.inks[i]):editsForMatching?.[i]||c);
+}
+function shadeDescriptor(profile,pixel){
+ let cached=profile.memo.get(pixel);if(cached)return cached;
+ const p=botanicalLab(pixel),[l,a,b]=p,g=profile.g;
+ const d=shadeGroundDistance(p,g),ground=profile.groundDefined?1-shadeEase((d-8)/15):0;
+ const h=shadeHue(a,b),c=Math.hypot(a,b),light=shadeEase((l-64)/24),weights=[];
+ let total=0,sL=0,sA=0,sB=0;
+ for(let i=0;i<profile.lab.length;i++){
+  const q=profile.lab[i];let w;
+  if(profile.warmFloral){
+   const gap=shadeHueGap(h,warmFloralHue[i])/warmFloralSpread[i];w=Math.exp(-.5*gap*gap);
+   if(i===1)w*=(.15+4*light)*(1+.8*(1-shadeEase((c-15)/35)));
+   if(i===2)w*=(.15+1.55*(1-light))*(.6+.6*shadeEase((c-20)/30));
+   if(i===4)w*=1+.85*(1-shadeEase((l-45)/24));
+  }else{
+   const e=.38*(l-q[0])**2+(a-q[1])**2+(b-q[2])**2;w=1/((e+28)**1.55);
+  }
+  weights.push(w);total+=w;sL+=w*q[0];sA+=w*q[1];sB+=w*q[2];
+ }
+ cached={l,a,b,ground,weights:weights.map(w=>w/total),dl:(l-sL/total)*.82,da:(a-sA/total)*.55,db:(b-sB/total)*.58};
+ if(profile.memo.size<190000)profile.memo.set(pixel,cached);return cached;
+}
+function shadeRaster(img,profile,targetInks){
+ const d=img.data,memo=new Map(),targets=targetInks.map(k=>botanicalLab(parseInt(k.slice(1),16))),g=profile.g;
+ for(let i=0;i<d.length;i+=4){
+  if(!d[i+3])continue;const k=key(d,i);let v=memo.get(k);
+  if(v===undefined){
+   const p=shadeDescriptor(profile,k),w=p.ground;
+   const gl=targets[0][0]+(p.l-g[0])*.40,ga=targets[0][1]+(p.a-g[1])*.21,gb=targets[0][2]+(p.b-g[2])*.21;
+   if(w===1)v=botanicalRGB(gl,ga,gb);
+   else{
+    let L=p.dl,A=p.da,B=p.db;
+    for(let j=0;j<p.weights.length;j++){const n=p.weights[j],t=targets[j+(profile.warmFloral?1:0)];L+=n*t[0];A+=n*t[1];B+=n*t[2]}
+    v=botanicalRGB(w*gl+(1-w)*L,w*ga+(1-w)*A,w*gb+(1-w)*B);
+   }
+   if(memo.size<250000)memo.set(k,v);
+  }
+  d[i]=v>>16;d[i+1]=(v>>8)&255;d[i+2]=v&255;
+ }
+}
+
 function softBotanical(pixel,from,to){
  const p=botanicalLab(pixel),pc=Math.hypot(p[1],p[2]);let sum=0,L=0,A=0,B=0;
  for(let i=0;i<from.length;i++){
@@ -2799,7 +2912,7 @@ function advanced(){g('easyHome').dataset.advancedMode='true';homeExact=false;do
 g('homeAdvanced').onclick=advanced;g('homeAdvanced').textContent='Advanced · Color Range / Layers';
 style.onchange=()=>{inner.value=style.value;inner.dispatchEvent(new Event('change'));if(style.value==='custom')advanced();else delete g('easyHome').dataset.advancedMode;};
 inner.addEventListener('change',()=>{style.value=inner.value;});
-button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.textContent='Generating matchings…';try{await make.onclick();status.textContent='16 matchings ready ✓';}catch(e){status.textContent='Matching failed: '+e.message;}finally{button.disabled=false;}};
+button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.textContent='Generating matchings…';try{await make.onclick();status.textContent=cards[0].shaded?'16 matchings ready ✓ · Shaded Full Print':'16 matchings ready ✓';}catch(e){status.textContent='Matching failed: '+e.message;}finally{button.disabled=false;}};
 })();
 </script><script>
 (function(){
@@ -2831,7 +2944,7 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
    const wasManual=mode.value==='manual',manual=v==='manual';mode.value=v;
    for(const button of tiles.children)button.setAttribute('aria-pressed',String(button.dataset.mode===v));
    document.documentElement.classList.toggle('manualInline',manual);
-   howMany.hidden=!manual||!numberMode();area.hidden=!manual;style.hidden=selectStyleTitle.hidden=manual;homeExact=false;armRolePicker(false);
+   howMany.hidden=!manual||!numberMode();area.hidden=!manual;style.hidden=selectStyleTitle.hidden=manual;autoShadeArtwork=false;homeExact=false;armRolePicker(false);
    if(manual){
     home.dataset.advancedMode='true';inner.value='custom';panel.hidden=false;
     area.append(panel,frame,status);
@@ -2852,7 +2965,7 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
   if(g('upload').dataset.uploadState==='opening'||g('upload').dataset.uploadState==='failed')return;
   if(mode.value==='manual'&&numberMode()&&!countSelect.value){countSelect.focus();return;}
   if(mode.value==='manual'&&numberMode()&&!g('manualLayerMode').checked&&!g('smartRange').checked&&sources.some((c,i)=>c==null&&i<Number(countSelect.value))){g('homeStatus').textContent='Pick all '+countSelect.value+' colours on the original design first.';return;}
-  if(mode.value==='auto'&&detectedHomeColours.length){homeExact=false;g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(detectedHomeColours.length);layerPicks=detectedHomeColours.slice();syncPicks();}
+  if(mode.value==='auto'&&detectedHomeColours.length){autoShadeArtwork=true;homeExact=false;g('method').value='full';g('manualLayerMode').checked=false;g('smartRange').checked=false;g('slotCount').value=String(detectedHomeColours.length);layerPicks=detectedHomeColours.slice();syncPicks();}
   return originalGenerate.call(generate);
  };
  g('homeAdvanced').onclick=()=>setMode('manual');
