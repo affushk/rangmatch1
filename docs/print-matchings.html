@@ -2278,15 +2278,23 @@ function detectStudioColours(sorted,max=16){
 function makeSmartGroups(){return Array.from({length:16},(_,i)=>({mode:i===0?'solid':'range',auto:true,tol:25,plus:[],minus:[]}))}
 let smartGroups=makeSmartGroups(),smartPickMode='replace';
 function softBotanical(pixel,from,to){
- let sum=0,dr=0,dg=0,db=0;
- const r=pixel>>16,g=pixel>>8&255,b=pixel&255;
- for(let i=0;i<from.length;i++){const a=from[i];if(a==null)continue;const t=to[i]??a;
- if(pixel===a)return t;
- const x=r-(a>>16),y=g-(a>>8&255),z=b-(a&255),d=x*x+y*y+z*z,w=1/(d*d);
- sum+=w;dr+=w*((t>>16)-(a>>16));dg+=w*((t>>8&255)-(a>>8&255));db+=w*((t&255)-(a&255));}
+ // Natural shade preservation: continuous anchor displacement, gamut compression without channel clipping.
+ const p=[pixel>>16,pixel>>8&255,pixel&255],lum=v=>.2126*v[0]+.7152*v[1]+.0722*v[2];
+ let sum=0,delta=[0,0,0];
+ for(let i=0;i<from.length;i++){
+  const a=from[i];if(a==null)continue;const t=to[i]??a;if(pixel===a)return t;
+  const x=[a>>16,a>>8&255,a&255],y=[t>>16,t>>8&255,t&255];
+  const d=p.reduce((n,v,j)=>n+(v-x[j])**2,0);
+  const w=1/Math.pow(d,1.35);
+  sum+=w;for(let j=0;j<3;j++)delta[j]+=w*(y[j]-x[j]);
+ }
  if(!sum)return pixel;
- const clamp=v=>Math.max(0,Math.min(255,Math.round(v)));
- return clamp(r+dr/sum)*65536+clamp(g+dg/sum)*256+clamp(b+db/sum);
+ const v=p.map((x,j)=>x+delta[j]/sum);
+ const L=Math.max(0,Math.min(255,lum(v)));
+ let scale=1;
+ for(const x of v){const c=x-lum(v);if(c>0)scale=Math.min(scale,(255-L)/c);else if(c<0)scale=Math.min(scale,-L/c);}
+ const rgb=v.map(x=>Math.max(0,Math.min(255,Math.round(L+(x-lum(v))*scale))));
+ return rgb[0]*65536+rgb[1]*256+rgb[2];
 }
 function softBotanicalActive(){return botanicalActive()&&smartGroups.slice(0,pickCount()).every(g=>!g.plus.length&&!g.minus.length)}
 function botanicalActive(){return el('mood').value==='Smart Botanical'&&el('method').value==='full'&&!manualActive()}
