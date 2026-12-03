@@ -3041,7 +3041,9 @@ g('homeUpload').onclick=()=>g('upload').click();
 const input=g('upload'), originalUpload=input.onchange;let uploadAttempt=0;
  input.dataset.uploadState='';
 function reportUpload(title,message){
- const tile=g('homeUpload'),label=tile.querySelector('span:nth-child(2)'),detail=tile.querySelector('small');
+ const tile=g('homeUpload'),icon=tile.querySelector('span:first-child'),label=tile.querySelector('span:nth-child(2)'),detail=tile.querySelector('small');
+ tile.dataset.uploadState=input.dataset.uploadState;
+ if(icon)icon.textContent=input.dataset.uploadState==='ready'?'✓':'⇧';
  if(label)label.textContent=title;
  if(detail)detail.textContent=message;
  status.textContent=message;
@@ -3075,7 +3077,7 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
  const start=panel.parentElement,anchor=document.createComment('Advanced controls destination'),frameAnchor=document.createComment('Original picker destination'),statusAnchor=document.createComment('Status destination');
  panel.before(anchor);frame.before(frameAnchor);status.before(statusAnchor);
  const mode=document.createElement('select');mode.id='simpleMode';mode.hidden=true;mode.innerHTML='<option value="auto">Automatic</option><option value="manual">Manual</option>';
- const tiles=document.createElement('div');tiles.className='modeTiles';tiles.setAttribute('aria-label','Matching mode');
+ const tiles=document.createElement('div');tiles.id='matchingModeTiles';tiles.className='modeTiles';tiles.setAttribute('aria-label','Matching mode');
  const title=document.createElement('strong');title.textContent='Step 2 · Matching mode';style.before(title,mode,tiles);
  const method=g('method'),howMany=document.createElement('label');howMany.id='manualCountStep';howMany.hidden=true;howMany.textContent='How many colours to change?';
  method.add(new Option('Pick Colours (1–16)','full'));
@@ -3189,6 +3191,27 @@ html[data-studio-theme] #easyHome button[aria-pressed=true]{background:var(--hom
 html[data-studio-theme] #easyHome #simplePicks button{background:transparent!important}
 html[data-studio-theme] #easyHome #homeGenerate{background:#176b62!important;color:white!important}
 html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted)!important}
+html[data-studio-theme] #easyHome #homeUpload[data-upload-state="ready"],
+html[data-studio-theme] #easyHome #matchingModeTiles button[data-mode][aria-pressed="true"]{
+ background:var(--home-active)!important;
+ color:var(--home-accent)!important;
+ border-color:var(--home-accent)!important;
+ box-shadow:inset 0 0 0 1px var(--home-accent);
+}
+html[data-studio-theme] #easyHome #homeUpload[data-upload-state="ready"]{border-style:solid!important;font-weight:650}
+html[data-studio-theme] #easyHome #homeUpload[data-upload-state="ready"]>span{color:var(--home-accent)!important}
+html[data-studio-theme] #easyHome #matchingModeTiles button[data-mode]{
+ position:relative;padding-inline:23px!important;
+}
+html[data-studio-theme] #easyHome #matchingModeTiles button[data-mode][aria-pressed="true"]{font-weight:650}
+html[data-studio-theme] #easyHome #matchingModeTiles button[data-mode][aria-pressed="true"]::after{
+ content:'';position:absolute;inset-block-start:9px;inset-inline-end:10px;
+ width:9px;height:5px;border:solid currentColor;border-width:0 0 2px 2px;
+ transform:rotate(-45deg);pointer-events:none;
+}
+html[data-studio-theme] #easyHome :is(#homeUpload,#matchingModeTiles button[data-mode]):focus-visible{
+ outline:2px solid var(--home-accent);outline-offset:2px;
+}
 #themeSwitch{display:flex;gap:6px;padding:8px 12px;justify-content:flex-end;background:var(--home-bg);color:var(--home-text)}
 #themeSwitch button{padding:7px 16px;border:1px solid var(--home-border)!important;background:var(--home-control)!important;color:var(--home-text)!important;border-radius:9px}
 #themeSwitch button[aria-pressed=true]{background:var(--home-active)!important;color:var(--home-accent)!important;border-color:var(--home-accent)!important}
