@@ -410,6 +410,10 @@ function manualAutoTolerance(i){
 // In ink-heavy automatic TIFFs, intermediate edge pixels are often mixtures
 // of two real inks. Transfer their mixture to the new palette instead of
 // leaving a strip of the original colour between the two tolerance ranges.
+function edgeToneHue(r,g,b){
+ const hi=Math.max(r,g,b),lo=Math.min(r,g,b),span=hi-lo;if(!span)return 0;
+ return ((hi===r?(g-b)/span:hi===g?(b-r)/span+2:(r-g)/span+4)*60+360)%360;
+}
 function compositeEdgeModel(from){
  if(!compositeInks||!autoShadeArtwork||manualActive()||el('simpleMode')?.value!=='auto'||el('method').value!=='full'||from.length!==compositeInks.inks.length||from.some((k,i)=>k!==compositeInks.inks[i]))return null;
  if(compositeInks.edges)return compositeInks.edges;
@@ -418,7 +422,10 @@ function compositeEdgeModel(from){
    const a=points[i],b=points[j],d=b.map((v,c)=>v-a[c]),length=d.reduce((q,v)=>q+v*v,0);
    if(length>=1024)pairs.push({i,j,a,d,length});
  }
- return compositeInks.edges={points,pairs,cache:new Map()};
+ const lumas=points.map(([r,g,b])=>.2126*r+.7152*g+.0722*b);
+ const darkest=lumas.indexOf(Math.min(...lumas));
+ const accents=points.flatMap(([r,g,b],i)=>Math.max(r,g,b)-Math.min(r,g,b)>=65?[{i,hue:edgeToneHue(r,g,b)}]:[]);
+ return compositeInks.edges={points,pairs,lumas,darkest,accents,limits:compositeInks.tol,cache:new Map()};
 }
 function compositeEdgeRecipe(k,model){
  const {points,pairs,cache}=model;
@@ -436,6 +443,24 @@ function compositeEdgeRecipe(k,model){
     const dr=x-t*d[0],dg=y-t*d[1],db=z-t*d[2],score=dr*dr+dg*dg+db*db;
     if(score<best){best=score;out={i,j,t,dr,dg,db};}
   }
+ }
+ if(!out){
+   // Second pass only for pixels that the standard ink ranges would leave
+   // unchanged. Recover dark residual ink and close-hue accent extremes.
+   const gaps=points.map(a=>Math.max(Math.abs(rgb[0]-a[0]),Math.abs(rgb[1]-a[1]),Math.abs(rgb[2]-a[2])));
+   if(gaps.every((d,i)=>d>model.limits[i])){
+    const [r,g,b]=rgb,span=Math.max(r,g,b)-Math.min(r,g,b),luma=.2126*r+.7152*g+.0722*b;
+    let i=-1;
+    if(gaps[model.darkest]<=58&&luma<model.lumas[model.darkest]*.93&&span<=56)i=model.darkest;
+    else if(span>=44){
+     const hue=edgeToneHue(r,g,b);let best=Infinity;
+     for(const accent of model.accents){
+      const delta=Math.abs(hue-accent.hue),angle=Math.min(delta,360-delta),score=gaps[accent.i]+angle*.43;
+      if(gaps[accent.i]<=66&&angle<20&&score<best){best=score;i=accent.i;}
+     }
+    }
+    if(i>=0){const a=points[i];out={i,j:i,t:0,dr:r-a[0],dg:g-a[1],db:b-a[2]};}
+   }
  }
  if(cache.size<262144)cache.set(k,out);
  return out;
