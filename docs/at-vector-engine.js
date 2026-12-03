@@ -21,6 +21,7 @@ for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){let i=y*w+x,k=local[i];if(k<0)conti
 // Preserve faint, narrow ink strokes only where the source still shows a ridge.
 const weakInk=new Int16Array(labels.length);weakInk.fill(-1);
 const stable=labels.slice();
+const fineSource=Math.max(w,h)>=1000;
 const axes=[[1,0],[0,1],[1,1],[1,-1]];
 const pairModels=pc.map((A,b)=>pc.map((B,k)=>{
   const D=B.map((v,j)=>v-A[j]),dd=dot3(D,D);
@@ -35,22 +36,22 @@ function inkAt(i,model){
 }
 for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
   const i=y*w+x,b=stable[i],p=i*4;
-  if(b<=0||data[p+3]<128||dist((data[p]<<16)|(data[p+1]<<8)|data[p+2],palette[b])<76)continue;
+  if(b<=0||data[p+3]<128||dist((data[p]<<16)|(data[p+1]<<8)|data[p+2],palette[b])<(fineSource?50:76))continue;
   // Search only near real traced ink; never expand into unrelated background or clear gaps.
   let best=-1,error=Infinity;
   for(let k=1;k<pc.length;k++){
     if(k===b)continue;
     const model=pairModels[b][k];if(!model)continue;
-    const [t,e]=inkAt(i,model);if(t<.13||t>.78||e>95||e>=error)continue;
+    const [t,e]=inkAt(i,model);if(t<(fineSource?.105:.13)||t>.78||e>(fineSource?120:95)||e>=error)continue;
     for(const [dx,dy] of axes){
       const side=dy*w+dx;
       if(stable[i-2*side]!==b||stable[i+2*side]!==b)continue;
-      if(Math.max(inkAt(i-2*side,model)[0],inkAt(i+2*side,model)[0])>t-.09)continue;
-      if(Math.max(inkAt(i-side,model)[0],inkAt(i+side,model)[0])>t+.06)continue;
+      if(Math.max(inkAt(i-2*side,model)[0],inkAt(i+2*side,model)[0])>t-(fineSource?.055:.09))continue;
+      if(Math.max(inkAt(i-side,model)[0],inkAt(i+side,model)[0])>t+(fineSource?.11:.06))continue;
       const along=dx*w-dy;
       const left=Math.max(inkAt(i-along,model)[0],inkAt(i-along-1,model)[0],inkAt(i-along+1,model)[0]);
       const right=Math.max(inkAt(i+along,model)[0],inkAt(i+along-1,model)[0],inkAt(i+along+1,model)[0]);
-      if(Math.min(left,right)<.12)continue;
+      if(Math.min(left,right)<(fineSource?.10:.12))continue;
       best=k;error=e;break;
     }
   }
@@ -65,12 +66,40 @@ for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
 }
 for(let j=0;j<queue.length;j++){
   const i=queue[j],k=weakInk[i];labels[i]=k;
-  if(depth[i]>=20)continue;
+  if(depth[i]>=(fineSource?26:20))continue;
   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
     const q=i+dy*w+dx;
     if((dx||dy)&&!depth[q]&&weakInk[q]===k&&stable[q]===stable[i]){
       depth[q]=depth[i]+1;queue.push(q);
     }
+  }
+}
+// Clean single-pixel kinks at shared colour boundaries. Leave transparent edges,
+ // strong source colours and continuous one-pixel lines alone.
+const finishing=labels.slice(), neighCount=new Uint8Array(palette.length);
+for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+  const i=y*w+x,b=finishing[i];if(b<=0||weakInk[i]>=0)continue;
+  const p=i*4,key=(data[p]<<16)|(data[p+1]<<8)|data[p+2],originalError=dist(key,palette[b]);
+  if(originalError<160)continue;
+  const ring=[i-w-1,i-w,i-w+1,i+1,i+w+1,i+w,i+w-1,i-1];
+  if(ring.some(q=>finishing[q]<=0))continue;
+  neighCount.fill(0);
+  for(const q of ring)neighCount[finishing[q]]++;
+  if(neighCount[b]>3)continue;
+  let keep=false;
+  // Two runs of the original ink indicate a thin connection, not a kink.
+  let runs=0;
+  for(let j=0;j<8;j++)if(finishing[ring[j]]===b&&finishing[ring[(j+7)&7]]!==b)runs++;
+  if(runs>1)continue;
+  for(let j=0;j<4;j++)if(finishing[ring[j]]===b&&finishing[ring[j+4]]===b)keep=true;
+  if(keep)continue;
+  for(let q=1;q<palette.length;q++){
+    if(q===b||neighCount[q]<5)continue;
+    const nextError=dist(key,palette[q]);
+    if(nextError>originalError*1.50+120)continue;
+    // Preserve a different ink's separation at multi-colour junctions.
+    if(neighCount[q]+neighCount[b]!==8)continue;
+    labels[i]=q;break;
   }
 }
 function dot3(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
