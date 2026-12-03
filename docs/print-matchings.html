@@ -3192,7 +3192,7 @@ html[data-studio-theme] #easyHome #simplePicks button{background:transparent!imp
 html[data-studio-theme] #easyHome #homeGenerate{background:#176b62!important;color:white!important}
 html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted)!important}
 html[data-studio-theme] #easyHome #homeUpload[data-upload-state="ready"],
-html[data-studio-theme] #easyHome #matchingModeTiles button[data-mode][aria-pressed="true"]{
+html[data-studio-theme] #easyHome:has(#homeUpload[data-upload-state="ready"]) #matchingModeTiles button[data-mode][aria-pressed="true"]{
  background:var(--home-active)!important;
  color:var(--home-accent)!important;
  border-color:var(--home-accent)!important;
@@ -3203,8 +3203,8 @@ html[data-studio-theme] #easyHome #homeUpload[data-upload-state="ready"]>span{co
 html[data-studio-theme] #easyHome #matchingModeTiles button[data-mode]{
  position:relative;padding-inline:23px!important;
 }
-html[data-studio-theme] #easyHome #matchingModeTiles button[data-mode][aria-pressed="true"]{font-weight:650}
-html[data-studio-theme] #easyHome #matchingModeTiles button[data-mode][aria-pressed="true"]::after{
+html[data-studio-theme] #easyHome:has(#homeUpload[data-upload-state="ready"]) #matchingModeTiles button[data-mode][aria-pressed="true"]{font-weight:650}
+html[data-studio-theme] #easyHome:has(#homeUpload[data-upload-state="ready"]) #matchingModeTiles button[data-mode][aria-pressed="true"]::after{
  content:'';position:absolute;inset-block-start:9px;inset-inline-end:10px;
  width:9px;height:5px;border:solid currentColor;border-width:0 0 2px 2px;
  transform:rotate(-45deg);pointer-events:none;
