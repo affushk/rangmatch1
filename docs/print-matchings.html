@@ -1181,7 +1181,7 @@ function* renderSteps(){
   const hits=scope>=0?Array.from({length:source.width*source.height},(_,i)=>scopedColour(tiffSource,scope,
     Math.floor((i%source.width+.5)*tiffSource.w/source.width),Math.floor((Math.floor(i/source.width)+.5)*tiffSource.h/source.height),
     Number(el('pick').value),Number(el('tolerance').value),rangeRule)):null;
-  const shaded=chooseShadeProfile(),flatGround=shaded?null:flatGroundProfile();
+  const shaded=chooseShadeProfile(),flatGround=flatGroundProfile();
   const map=shaded?new Uint8Array(0):hits|| (full?roleMap(original.data,sources,Number(el('tolerance').value),family==='Contrast',slotTolerance):range?Uint8Array.from({length:source.width*source.height},(_,i)=>{
     const x=Math.floor((i%source.width+.5)*rangeRule.w/source.width),y=Math.floor((Math.floor(i/source.width)+.5)*rangeRule.h/source.height);
     return original.data[4*i+3]&&rangeRule.inside(x,y)&&rangeRule.accepts(key(original.data,4*i))?1:0;
@@ -2347,40 +2347,59 @@ let autoShadeArtwork=false;
 const autoShadeProfiles=new WeakMap();
 // Flat prints only: identical RGB can mean ground or a separate motif detail.
 const flatGroundCache=new WeakMap();
-function flatGroundIslands(img, ink){
+function flatGroundIslands(img, ink, outlineInks=[]){
  const {data:d,width:w,height:h}=img,n=w*h;
  const state=new Uint8Array(n),queue=new Int32Array(n);
+ const nearGround=outlineInks.length?6:0;
+ const boundaryInk=new Map();
+ function outlineOf(c){
+   if(!outlineInks.length||outlineInks.includes(c))return c;
+   if(boundaryInk.has(c))return boundaryInk.get(c);
+   // Associate an anti-aliased edge pixel with the solid ink at the other
+   // end of its blend with the ground, rather than treating it as a new ink.
+   const cr=(c>>16)-(ink>>16),cg=(c>>8&255)-(ink>>8&255),cb=(c&255)-(ink&255);
+   let best=c,error=100;
+   for(const q of outlineInks){
+     const r=(q>>16)-(ink>>16),g=(q>>8&255)-(ink>>8&255),b=(q&255)-(ink&255);
+     const t=Math.max(0,Math.min(1,(cr*r+cg*g+cb*b)/(r*r+g*g+b*b)));
+     const residual=(cr-t*r)**2+(cg-t*g)**2+(cb-t*b)**2;
+     if(residual<error){error=residual;best=q;}
+   }
+   if(boundaryInk.size<2048)boundaryInk.set(c,best);
+   return best;
+ }
  let count=0,border=0;
  const perimeter=2*(w+h)-4;
  for(let p=0;p<n;p++){
    const i=p*4,x=p%w,y=(p/w)|0;
    if(d[i+3]!==255)return null;
-   if(key(d,i)===ink){
+   if(distance(key(d,i),ink)<=nearGround){
      state[p]=1;count++;
      if(!x||x===w-1||!y||y===h-1)border++;
    }
  }
- if(count<n*.22||border<perimeter*.75)return null;
- const islands=[];
+ if(count<n*.22||border<perimeter*(outlineInks.length?.5:.75))return null;
+ const islands=[];let mainGround=false;
  for(let start=0;start<n;start++){
    if(state[start]!==1)continue;
-   let head=0,tail=1,touches=false,boundary=0;
+   let head=0,tail=1,touches=false,boundary=0,sides=0;
    const neighbours=new Map();
    state[start]=2;queue[0]=start;
    const visit=q=>{
      if(state[q]===1){state[q]=2;queue[tail++]=q;}
      else if(!state[q]){
-       const c=key(d,q*4);boundary++;neighbours.set(c,(neighbours.get(c)||0)+1);
+       const c=outlineOf(key(d,q*4));boundary++;neighbours.set(c,(neighbours.get(c)||0)+1);
      }
    };
    while(head<tail){
      const p=queue[head++],x=p%w,y=(p/w)|0;
-     if(!x||x===w-1||!y||y===h-1)touches=true;
+     if(!x||x===w-1||!y||y===h-1){touches=true;sides|=(!x?1:0)|(x===w-1?2:0)|(!y?4:0)|(y===h-1?8:0);}
      if(x)visit(p-1);
      if(x+1<w)visit(p+1);
      if(y)visit(p-w);
      if(y+1<h)visit(p+w);
    }
+   if(touches&&sides===15&&tail>=n*.22)mainGround=true;
    if(touches||tail<Math.max(8,n/90000)||tail>n*.08)continue;
    const surround=[...neighbours].sort((a,b)=>b[1]-a[1]).slice(0,2);
    if(surround.length&&(surround[0][1]+(surround[1]?.[1]||0))>=boundary*.9){
@@ -2388,29 +2407,52 @@ function flatGroundIslands(img, ink){
      if(islands.length>512)return null;
    }
  }
- return islands.length?{w,h,ink,islands}:null;
+ if(!islands.length||(outlineInks.length&&!mainGround))return null;
+ const indices=new Uint16Array(n),fringe=outlineInks.length?new Uint8Array(n):null;
+ islands.forEach((a,i)=>{for(const p of a.pixels)indices[p]=i+1;});
+ if(fringe){
+   const edges=[];
+   const add=(q,id)=>{
+     if(state[q])return;
+     const c=key(d,q*4),a=islands[id-1];
+     if(outlineInks.includes(c))return;
+     const k=outlineOf(c);
+     if(!a.surround.includes(k))return;
+     const dr=(k>>16)-(ink>>16),dg=(k>>8&255)-(ink>>8&255),db=(k&255)-(ink&255);
+     const t=(((c>>16)-(ink>>16))*dr+((c>>8&255)-(ink>>8&255))*dg+
+       ((c&255)-(ink&255))*db)/(dr*dr+dg*dg+db*db);
+     if(t<=0||t>=.98)return;
+     if(indices[q]&&indices[q]!==id){fringe[q]=0;return;}
+     if(!indices[q]){indices[q]=id;fringe[q]=Math.round(255*(1-t));edges.push(q);}
+   };
+   function near(p,id){
+     const x=p%w,y=(p/w)|0;
+     if(x)add(p-1,id);if(x+1<w)add(p+1,id);
+     if(y)add(p-w,id);if(y+1<h)add(p+w,id);
+   }
+   islands.forEach((a,i)=>{for(const p of a.pixels)near(p,i+1);});
+   for(let i=0,n=edges.length;i<n;i++)if(fringe[edges[i]])near(edges[i],indices[edges[i]]);
+ }
+ for(const a of islands)delete a.pixels;
+ return {w,h,ink,islands,indices,fringe,core:fringe?state:null};
 }
 function flatGroundProfile(){
  if(!autoShadeArtwork||!originalPhoto||originalPhoto===floralMaster||tiffSource||
-    el('simpleMode')?.value!=='auto'||el('method').value!=='full'||counts.size<3||counts.size>32||
+    el('simpleMode')?.value!=='auto'||el('method').value!=='full'||counts.size<3||
     originalPhoto.naturalWidth*originalPhoto.naturalHeight>12000000)return null;
  const ink=detectedHomeColours[0];
  if(ink==null||ink!==sources[0])return null;
  if(flatGroundCache.has(original))return flatGroundCache.get(original);
- const probe=flatGroundIslands(original,ink);
+ const palette=detectedHomeColours.filter(k=>(counts.get(k)?.n||0)>=original.width*original.height*.012);
+ const mostlyFlat=palette.length>=3&&palette.reduce((n,k)=>n+(counts.get(k)?.n||0),0)>=original.width*original.height*.95;
+ if(counts.size>32&&!mostlyFlat){flatGroundCache.set(original,null);return null;}
+ const outlineInks=counts.size>32?palette.filter(k=>k!==ink):[];
+ const probe=flatGroundIslands(original,ink,outlineInks);
  let profile=probe;
- if(probe&&(originalPhoto.naturalWidth!==probe.w||originalPhoto.naturalHeight!==probe.h)){
+ if((probe||mostlyFlat)&&(originalPhoto.naturalWidth!==original.width||originalPhoto.naturalHeight!==original.height)){
    const cv=document.createElement('canvas');cv.width=originalPhoto.naturalWidth;cv.height=originalPhoto.naturalHeight;
    const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.drawImage(originalPhoto,0,0);
-   profile=flatGroundIslands(ctx.getImageData(0,0,cv.width,cv.height),ink);
- }
- if(profile){
-   // At fit/zoom and export the same native-resolution decision is sampled.
-   profile.indices=new Uint16Array(profile.w*profile.h);
-   profile.islands.forEach((island,i)=>{
-     for(const p of island.pixels)profile.indices[p]=i+1;
-     delete island.pixels;
-   });
+   profile=flatGroundIslands(ctx.getImageData(0,0,cv.width,cv.height),ink,outlineInks);
  }
  flatGroundCache.set(original,profile);return profile;
 }
@@ -2433,10 +2475,19 @@ function applyFlatGroundAccents(img,profile,inks,xs,ys){
  for(let y=0;y<h;y++){
    const yy=ys?ys[y]:Math.floor((y+.5)*profile.h/h);
    for(let x=0;x<w;x++){
-     const xx=xs?xs[x]:Math.floor((x+.5)*profile.w/w),id=indices[yy*profile.w+xx];
+     const xx=xs?xs[x]:Math.floor((x+.5)*profile.w/w),pos=yy*profile.w+xx,id=indices[pos];
      if(!id)continue;
      const v=accents[id-1];
-     if(v!=null){const i=4*(y*w+x);d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255;}
+     if(v==null)continue;
+     const i=4*(y*w+x);
+     if(!profile.core||profile.core[pos]){
+       d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255;
+     }else if(profile.fringe[pos]){
+       const a=profile.fringe[pos]/255,base=values[0];
+       d[i]+=((v>>16)-(base>>16))*a;
+       d[i+1]+=((v>>8&255)-(base>>8&255))*a;
+       d[i+2]+=((v&255)-(base&255))*a;
+     }
    }
  }
 }
