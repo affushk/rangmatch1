@@ -96,7 +96,14 @@ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
   for(let q=1;q<palette.length;q++){
     if(q===b||neighCount[q]<5)continue;
     const nextError=dist(key,palette[q]);
-    if(nextError>originalError*1.50+120)continue;
+    if(nextError>originalError*1.50+120){
+      // Smooth a compressed two-ink fringe only when the original pixel is itself
+      // a plausible mix, rather than erasing a sharply coloured mark.
+      if(fineSource)continue;
+      const model=pairModels[b][q];if(!model)continue;
+      const [t,error]=inkAt(i,model);
+      if(t<.28||t>.66||error>340)continue;
+    }
     // Preserve a different ink's separation at multi-colour junctions.
     if(neighCount[q]+neighCount[b]!==8)continue;
     labels[i]=q;break;
