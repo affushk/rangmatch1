@@ -1541,8 +1541,8 @@ function readLayers(bytes,item,namesOnly=false,depth=8,preserveComplex=false){
   const headerEnd=pos;
   for(const layer of layers){
     if(layer.adjustmentType&&!preserveComplex)throw Error('Photoshop adjustment/fill layer '+layer.name+' ('+layer.adjustmentType+') cannot be safely recoloured yet; original TIFF is unchanged.');
-    const ids=new Set(),keepWhole=preserveComplex&&(layer.hidden||!layer.size||!!layer.adjustmentType);
-    if(preserveComplex&&!keepWhole&&(layer.clipping||layer.section||layer.blend!=='norm'))throw Error('This visible Photoshop layer requires its original blend or grouping: '+layer.name);
+    const ids=new Set(),keepWhole=preserveComplex&&(layer.hidden||!layer.size||!!layer.adjustmentType||layer.blend!=='norm');
+    if(preserveComplex&&!layer.hidden&&(layer.clipping||layer.section))throw Error('This visible Photoshop layer requires its original clipping or grouping: '+layer.name);
     for(const c of layer.channels){
       if(c.length<2||c.id< -3||c.id>2||ids.has(c.id))throw Error('Unsupported TIFF layer channel: '+c.id+' in '+layer.name+'; original TIFF remains unchanged.');
       ids.add(c.id);
@@ -1921,7 +1921,7 @@ async function compressedOriginalExport(file,match,rule){
  const started=performance.now(),total=layers.reduce((n,l)=>n+l.size,0)+file.w*file.h;let done=0,layerNo=0;
  function progress(message){const p=Math.min(99,Math.floor(done*100/total));el('meter').hidden=false;el('percent').textContent=p+'%';el('fileProgress').value=p;el('busyText').textContent=message+' · '+Math.floor((performance.now()-started)/1000)+'s';}
  for(const l of layers){layerNo++;progress('Layer '+layerNo+'/'+layers.length);
-  if(file.complexOriginal&&(l.hidden||!l.size||l.adjustmentType)){
+  if(file.complexOriginal&&(l.hidden||!l.size||l.adjustmentType||l.blend!=='norm')){
    for(const c of l.channels){parts.push(block.subarray(c.start-2,c.start+c.length-2));end+=c.length;}
    done+=l.size;continue;
   }
@@ -2092,7 +2092,7 @@ el('saveTiff').onclick=async()=>{
     if(file!==tiffSource)return;
     const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:'image/tiff'}));
     link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
-    el('tiffMsg').textContent=name+' · '+file.w+' × '+file.h+' px'+(flatOnly?' · Flat TIFF, no editable layers':file.complexOriginal?' · '+file.compressedOriginal.length+' original layers retained; pattern fills and masks kept as-is':'');
+    el('tiffMsg').textContent=name+' · '+file.w+' × '+file.h+' px'+(flatOnly?' · Flat TIFF, no editable layers':file.complexOriginal?' · '+file.compressedOriginal.length+' original layers retained; blend effects, fills and masks kept as-is':'');
   }catch(err){el('tiffMsg').textContent='Export failed: '+err.message}
   finally{el('saveTiff').disabled=false}
 };
@@ -2129,7 +2129,7 @@ try{
   previewTiff(input);init(true);input.name=file.name.replace(/\.tiff?$/i,'');tiffSource=input;
   updateTiffExportChoice(input);
   el('tiffTools').hidden=!tiffSource;el('tiffMsg').textContent='';
-  el('status').textContent=file.name+' · '+input.depth+'-bit RGB · Original '+input.w+' × '+input.h+' px'+(flatTiffRequired(input)?' · Full-size flat TIFF available. Original layers cannot be edited.':input.complexOriginal?' · Layered export available; Photoshop pattern layers and masks are preserved.':'');return true;
+  el('status').textContent=file.name+' · '+input.depth+'-bit RGB · Original '+input.w+' × '+input.h+' px'+(flatTiffRequired(input)?' · Full-size flat TIFF available. Original layers cannot be edited.':input.complexOriginal?' · Layered export available; Photoshop blend effects, pattern layers and masks are preserved.':'');return true;
 }if(!['image/jpeg','image/png'].includes(file.type) && !/\.(png|jpe?g)$/i.test(file.name))throw Error();let img=new Image();url=URL.createObjectURL(new Blob([buffer],{type:file.type}));img.src=url;await img.decode();stage(80,'Preparing your matchings…');await pause(24);if(t!==ticket)return false;let scale=Math.min(1,640/Math.max(img.width,img.height));source.width=Math.max(1,Math.round(img.width*scale));source.height=Math.max(1,Math.round(img.height*scale));ctx.imageSmoothingEnabled=false;ctx.drawImage(img,0,0,source.width,source.height);originalPhoto=img;tiffSource=null;init(true);el('tiffTools').hidden=true;el('status').textContent=file.name+' · Preview '+source.width+' × '+source.height+' px';return true}catch(err){if(t===ticket){tiffSource=null;showLayers();el('layerLabel').hidden=true;el('tiffTools').hidden=true;el('status').textContent=isTiff?(err.message===layerHelp?layerHelp:tiffHelp):'Choose a readable JPG or PNG file.'}return false}finally{if(url)URL.revokeObjectURL(url)}};
 function savePresentation(all){let selected=all?cards.slice():cards.filter(c=>c.check.checked);if(!selected.length){el('status').textContent='Select at least one matching.';el('sheet').textContent='Select a matching first';return}el('sheet').textContent='Save checked matchings as presentation JPG';let s=document.createElement('canvas');drawBoard(s,selected,selected.length>8?4:Math.min(2,selected.length));s.toBlob(blob=>{if(!blob)return;let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(el('design').value.trim()||'Rang-Studio')+'-matchings.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)},'image/jpeg',.93)}
 el('sheet').onclick=()=>savePresentation(false);el('sheetAll').onclick=()=>savePresentation(true);
