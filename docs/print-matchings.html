@@ -633,7 +633,43 @@ el('customRestore').onchange=async e=>{
 };
 syncCustomPalettes();refreshCustomCollections();
 const edits=new Map();
-function editKey(index){return [el('method').value,el('mood').value,selectedLayer(),index,manualActive()?manualSelected().map(x=>x.index+':'+x.role).join(','):''].join('/')}
+function refreshColourSwap(){
+  const box=el('manualColourSwap');if(!box)return;
+  const index=Number(el('editIndex').value),inks=cards[index]?.inks||[],layered=manualActive();
+  const picked=el('method').selectedIndex===3&&!!el('manualCountChoice')?.value&&!cards[index]?.shaded;
+  const slots=layered?manualSelected().map((p,i)=>({i,name:(tiffSource.layers[p.index].name||'Layer '+(p.index+1)),source:hex(p.ink),locked:tiffSource.layers[p.index].blend==='idiv'})):
+    picked?Array.from({length:Number(el('manualCountChoice').value)},(_,i)=>({i,name:'Colour '+(i+1),source:sources[i]==null?null:hex(sources[i]),locked:el('lock'+i).checked})):[];
+  const valid=slots.filter(s=>s.source&&inks[s.i]&&!s.locked);
+  box.hidden=el('simpleMode')?.value!=='manual'||el('upload').dataset.uploadState!=='ready'||valid.length<2;
+  if(box.hidden)return;
+  el('manualSwapTitle').textContent='Swap matching colours · M'+(index+1);
+  const rows=el('manualSwapRows');
+  rows.replaceChildren(...valid.map(s=>{
+    const row=document.createElement('label');row.className='manualSwapRow';
+    const source=document.createElement('span'),chip=document.createElement('i');
+    chip.style.background=s.source;chip.setAttribute('aria-hidden','true');source.append(chip,s.name+' · '+s.source);
+    const select=document.createElement('select');select.dataset.swapSlot=s.i;select.setAttribute('aria-label','Matching colour for '+s.name);
+    select.replaceChildren(...[s,...valid.filter(t=>t.i!==s.i)].map(t=>new Option(inks[t.i]+(t===s?' · current':' · from '+t.name),String(t.i))));
+    const targetChip=document.createElement('i');targetChip.style.background=inks[s.i];targetChip.setAttribute('aria-hidden','true');
+    const target=document.createElement('span');target.className='manualSwapTarget';target.append(targetChip,select);
+    select.onchange=()=>{
+      const t=valid.find(t=>t.i===Number(select.value));if(!t||t.i===s.i)return;
+      historyRecord();
+      const values=(edits.get(editKey(index))||[]).slice();
+      valid.forEach(v=>{values[v.i]=inks[v.i]});
+      [values[s.i],values[t.i]]=[values[t.i],values[s.i]];
+      edits.set(editKey(index),values);
+      armRolePicker(false);
+      if(el('split').value==='100')el('split').value='0';
+      render();animateBoard();
+      rows.querySelector('[data-swap-slot="'+s.i+'"]')?.focus({preventScroll:true});
+      el('manualSwapStatus').textContent='M'+(index+1)+': '+s.name+' and '+t.name+' swapped.';
+    };
+    row.append(source,target);return row;
+  }));
+}
+
+function editKey(index){return [el('method').selectedIndex===3?sources.join(','):'',el('method').value,el('mood').value,selectedLayer(),index,manualActive()?manualSelected().map(x=>x.index+':'+x.role).join(','):''].join('/')}
 function sheetLayout(w,h,count,columns){
   const scale=Math.min(480/w,650/h);
   const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
@@ -656,6 +692,7 @@ function drawBoard(canvas,items,columns){
 }
 function refreshBoard(){drawBoard(el('board'),cards,window.matchMedia('(max-width:700px)').matches?2:4)}
 function refreshEditor(){
+  refreshColourSwap();
   if(manualActive()){
     const index=Number(el('editIndex').value),picks=manualSelected(),inks=cards[index].inks;
     roles.forEach((_,i)=>{el('ink'+i).parentElement.hidden=true});
@@ -2246,7 +2283,7 @@ async function startWorkspace(){
 let historyStates=[],historyPosition=-1,historyRestoring=false;
 const historyFields=['smartRange','method','mood','slotCount','manualLayerMode','layerChoice','pick','area','tolerance','rangeAuto','rangeShow','exportMode',...Array.from({length:16},(_,i)=>'lock'+i),'smartEdge'];
 function snapshotStudio(){
-  return JSON.stringify({fields:historyFields.map(id=>{const node=el(id);return node.type==='checkbox'?node.checked:node.value}),smartGroups,picks:layerPicks,mono:monoPicks,tolerances:slotTolerance,autoShade:autoShadeArtwork,seed,manual:[...manualLayers],edits:[...edits]});
+  return JSON.stringify({fields:historyFields.map(id=>{const node=el(id);return node.type==='checkbox'?node.checked:node.value}),smartGroups,picks:layerPicks,mono:monoPicks,tolerances:slotTolerance,methodIndex:el('method').selectedIndex,autoShade:autoShadeArtwork,seed,manual:[...manualLayers],edits:[...edits]});
 }
 function historyButtons(){el('undoStudio').disabled=historyPosition<=0;el('redoStudio').disabled=historyPosition>=historyStates.length-1}
 function historyReset(){historyStates=[];historyPosition=-1;historyButtons()}
@@ -2262,6 +2299,7 @@ function historyMove(step){
  try{
   const layer=Number(state.fields[5]);if(tiffSource?.layers?.[layer]&&state.fields[1]!=='full')activateLayer(layer);
   historyFields.forEach((id,i)=>{const node=el(id),v=state.fields[i];if(node.type==='checkbox')node.checked=v;else{if(id==='pick'&&v&&!Array.from(node.options).some(o=>o.value===v))node.add(new Option(hex(Number(v)),v));node.value=v}});
+  if(Number.isInteger(state.methodIndex))el('method').selectedIndex=state.methodIndex;
   autoShadeArtwork=!!state.autoShade&&el('simpleMode')?.value!=='manual';
   smartGroups=state.smartGroups||makeSmartGroups();layerPicks=state.picks;monoPicks=state.mono;slotTolerance.splice(0,slotTolerance.length,...state.tolerances);seed=state.seed;manualLayers.clear();state.manual.forEach(([k,v])=>manualLayers.set(k,v));edits.clear();state.edits.forEach(([k,v])=>edits.set(k,v));syncPicks();historyPosition=pos;render();
  }finally{historyRestoring=false;historyButtons()}
@@ -2760,7 +2798,7 @@ startWorkspace().catch(error=>{el('status').textContent='Preview startup error: 
 <script>
 (()=>{
  const guide=document.getElementById('studioGuide'),launch=document.getElementById('guideLaunch');
- const steps={"hi":[["Poora print: Automatic · Full Print","JPG/PNG upload karein. Automatic · Full Print select rakhein, Smart Auto ya Light, Dark, Bright, Earthy chunein, phir Generate 16 Matchings dabayein. Shaded Full Print ground aur phool-patti ki shades alag pakadta hai. Solid print mein alag, chaaron taraf se ghira motif detail ground jaisa ho toh alag accent mil sakta hai. Sirf ground badalne ke liye Manual use karein."],["Chune hue rang: Manual","Pick Colours (1–16) mein ginti chunein. Har Pick Colour row se original design par rang tap karein. Ek rang ki halki-gahri shades ke liye Color Range + Auto Tolerance use karein. Sirf exact shade ke liye Exact Colour only on karein."],["Matching download karein","M1–M16 mein se matching chunein. Preview ke upar Download M… PNG ya TIFF dabayein. JPG ya 16-matchings sheet ke liye More formats kholein. Compare slider kholna zaroori nahi hai."],["Compare aur 16 previews","Original, Matching aur Compare se result dekhein. Next/Previous ya neeche ki thumbnail row se M1–M16 dekhein. Fit all 16 saari matchings ek saath dikhata hai."],["Advanced: Full Print aur TIFF layers","Manual → Advanced controls mein Manual Full Print, original TIFF layers aur Multi-Layer Smart Color Range milte hain. JPG/PNG mein Photoshop layers nahi hoti. Layered TIFF export ko Photoshop CS6 mein check karein."],["Advanced: My Colourways aur backup","Sidebar → My Colourways se collections save karein. Browser data clear hone par saves ja sakte hain. Backup JSON rakhein aur Restore JSON se wapas laayein."],["Settings: Offline copy","Sidebar → Settings → Save Offline Copy (HTML) wahi version save karta hai jo abhi khula hai. Saved HTML Chrome mein kholein. Theme aur Full Screen bhi Settings mein hain."]],"en":[["Whole print: Automatic · Full Print","Upload a JPG or PNG. Choose Automatic · Full Print, then Smart Auto, Light, Dark, Bright or Earthy. Click Generate 16 Matchings. Shaded Full Print handles ground and motif shades separately. Fully enclosed details in flat prints may get a separate accent even when they share the ground colour. Use Manual for ground-only changes."],["Selected colours: Manual","Use Pick Colours (1–16), set the count and sample the original using each Pick Colour row. Use Color Range with Auto Tolerance for shades of one colour. Turn on Exact Colour only to match one exact shade."],["Download a matching","Select M1–M16 and use Download M… PNG or TIFF above the preview. Use More formats for JPG or a sheet of all 16. You do not need the Compare slider."],["Compare and browse previews","Use Original, Matching or Compare. Browse with Next/Previous or the thumbnail row. Fit all 16 shows the complete sheet."],["Advanced: Full Print and TIFF layers","Manual → Advanced controls contains Manual Full Print, original TIFF layers and Multi-Layer Smart Color Range. JPG/PNG files do not contain Photoshop layers. Check layered TIFF exports in Photoshop CS6."],["Advanced: My Colourways and backup","Open My Colourways in the sidebar. Keep a Backup JSON before clearing browser data, and use Restore JSON when needed."],["Settings: Offline copy","Sidebar → Settings → Save Offline Copy (HTML) saves the version currently open. Open the HTML in Chrome. Settings also contains Theme and Full Screen."]]};
+ const steps={"hi":[["Poora print: Automatic · Full Print","JPG/PNG upload karein. Automatic · Full Print select rakhein, Smart Auto ya Light, Dark, Bright, Earthy chunein, phir Generate 16 Matchings dabayein. Shaded Full Print ground aur phool-patti ki shades alag pakadta hai. Solid print mein alag, chaaron taraf se ghira motif detail ground jaisa ho toh alag accent mil sakta hai. Sirf ground badalne ke liye Manual use karein."],["Chune hue rang: Manual","Pick Colours (1–16) mein ginti chunein. Har Pick Colour row se original design par rang tap karein. Result mein Swap matching colours khol kar do rangon ki jagah badlein. Ek rang ki halki-gahri shades ke liye Color Range + Auto Tolerance use karein. Sirf exact shade ke liye Exact Colour only on karein."],["Matching download karein","M1–M16 mein se matching chunein. Preview ke upar Download M… PNG ya TIFF dabayein. JPG ya 16-matchings sheet ke liye More formats kholein. Compare slider kholna zaroori nahi hai."],["Compare aur 16 previews","Original, Matching aur Compare se result dekhein. Next/Previous ya neeche ki thumbnail row se M1–M16 dekhein. Fit all 16 saari matchings ek saath dikhata hai."],["Advanced: Full Print aur TIFF layers","Manual → Advanced controls mein Manual Full Print, original TIFF layers aur Multi-Layer Smart Color Range milte hain. JPG/PNG mein Photoshop layers nahi hoti. Layered TIFF export ko Photoshop CS6 mein check karein."],["Advanced: My Colourways aur backup","Sidebar → My Colourways se collections save karein. Browser data clear hone par saves ja sakte hain. Backup JSON rakhein aur Restore JSON se wapas laayein."],["Settings: Offline copy","Sidebar → Settings → Save Offline Copy (HTML) wahi version save karta hai jo abhi khula hai. Saved HTML Chrome mein kholein. Theme aur Full Screen bhi Settings mein hain."]],"en":[["Whole print: Automatic · Full Print","Upload a JPG or PNG. Choose Automatic · Full Print, then Smart Auto, Light, Dark, Bright or Earthy. Click Generate 16 Matchings. Shaded Full Print handles ground and motif shades separately. Fully enclosed details in flat prints may get a separate accent even when they share the ground colour. Use Manual for ground-only changes."],["Selected colours: Manual","Use Pick Colours (1–16), set the count and sample the original using each Pick Colour row. Use Color Range with Auto Tolerance for shades of one colour. Turn on Exact Colour only to match one exact shade."],["Download a matching","Select M1–M16 and use Download M… PNG or TIFF above the preview. Use More formats for JPG or a sheet of all 16. You do not need the Compare slider."],["Compare and browse previews","Use Original, Matching or Compare. Browse with Next/Previous or the thumbnail row. Fit all 16 shows the complete sheet."],["Advanced: Full Print and TIFF layers","Manual → Advanced controls contains Manual Full Print, original TIFF layers and Multi-Layer Smart Color Range. JPG/PNG files do not contain Photoshop layers. Check layered TIFF exports in Photoshop CS6."],["Advanced: My Colourways and backup","Open My Colourways in the sidebar. Keep a Backup JSON before clearing browser data, and use Restore JSON when needed."],["Settings: Offline copy","Sidebar → Settings → Save Offline Copy (HTML) saves the version currently open. Open the HTML in Chrome. Settings also contains Theme and Full Screen."]]};
  let index=0,previousFocus=null;const get=id=>document.getElementById(id);
  const spot=get('guideSpotlight');const targets=['homeGenerate','manualTask','previewDownload','prevMatching','manualAdvanced','customColourPanel','altafSideOpen'];
  function spotlight(){const target=get(targets[index]);if(!target||guide.hidden){spot.hidden=true;return}const rect=target.getBoundingClientRect();if(rect.width<1||rect.height<1||rect.bottom<0||rect.top>innerHeight){spot.hidden=true;return}spot.hidden=false;spot.style.left=Math.max(0,rect.left-3)+'px';spot.style.top=Math.max(0,rect.top-3)+'px';spot.style.width=rect.width+6+'px';spot.style.height=rect.height+6+'px'}
@@ -3043,6 +3081,7 @@ const input=g('upload'), originalUpload=input.onchange;let uploadAttempt=0;
 function reportUpload(title,message){
  const tile=g('homeUpload'),icon=tile.querySelector('span:first-child'),label=tile.querySelector('span:nth-child(2)'),detail=tile.querySelector('small');
  tile.dataset.uploadState=input.dataset.uploadState;
+ refreshColourSwap();
  if(icon)icon.textContent=input.dataset.uploadState==='ready'?'✓':'⇧';
  if(label)label.textContent=title;
  if(detail)detail.textContent=message;
@@ -3093,6 +3132,9 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
  const layerTools=g('layerPanel'),custom=g('customColourPanel');
  const smartTools=document.createElement('div');smartTools.id='manualSmartTools';smartTools.append(g('smartRange').closest('label'),g('smartRangePanel'));
  advanced.append(more,whole,advancedHint,layerTools,smartTools,custom);panel.append(advanced);
+ const swap=document.createElement('details');swap.id='manualColourSwap';swap.hidden=true;
+ swap.innerHTML='<summary id="manualSwapTitle">Swap matching colours</summary><small>Choose another colour from this matching. The two colours switch places; all others stay put.</small><div id="manualSwapRows"></div><small id="manualSwapStatus" role="status"></small>';
+ g('roles').before(swap);
  const countSelect=document.createElement('select');countSelect.id='manualCountChoice';countSelect.innerHTML='<option value="">Choose number of colours</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');howMany.append(countSelect);method.after(howMany);
  const numberMode=()=>method.selectedIndex===3;
  const originalAssign=assignRoleColour;
@@ -3134,7 +3176,7 @@ button.onclick=async()=>{if(make.disabled)return;button.disabled=true;status.tex
    const wasManual=document.documentElement.classList.contains('manualInline'),manual=v==='manual';mode.value=v;
    for(const button of tiles.children)button.setAttribute('aria-pressed',String(button.dataset.mode===v));
    document.documentElement.classList.toggle('manualInline',manual);
-   if(!manual)document.documentElement.classList.remove('manualFullPrint');
+   if(!manual){document.documentElement.classList.remove('manualFullPrint');swap.hidden=true;swap.open=false;}
    howMany.hidden=!manual||!numberMode();area.hidden=!manual;style.hidden=selectStyleTitle.hidden=manual;autoShadeArtwork=false;homeExact=false;armRolePicker(false);
    if(manual){
     home.dataset.advancedMode='true';inner.value='custom';panel.hidden=false;
@@ -3314,4 +3356,4 @@ html[data-studio-theme] #altafExportDialog button:focus-visible,html[data-studio
 </style></html>
 
 <!-- AT Designer Android rebuild: Premium Light -->
-<style>#altafSidebarSettings{padding:0;margin:5px 0;border:0;background:none;color:inherit}#altafSidebarSettings summary{padding:11px 14px;font-size:14px;font-weight:650}#altafSidebarSettings button{padding-inline-start:22px}#manualAdvanced{padding:10px;background:var(--home-control);border:1px solid var(--home-border);color:var(--home-text);margin:9px 0 0}#manualAdvanced summary{font-weight:650}#manualAdvanced>button{margin-top:8px}#manualAdvancedHint:not([hidden]){display:block;margin:6px 0}#manualTask{min-height:42px}</style><style>html.manualInline.manualFullPrint #slotCountLabel:not([hidden]){display:block!important}</style><style>#easyHome .modeTiles button[data-mode=auto]{text-wrap:balance;overflow-wrap:anywhere}</style>
+<style>#altafSidebarSettings{padding:0;margin:5px 0;border:0;background:none;color:inherit}#altafSidebarSettings summary{padding:11px 14px;font-size:14px;font-weight:650}#altafSidebarSettings button{padding-inline-start:22px}#manualAdvanced{padding:10px;background:var(--home-control);border:1px solid var(--home-border);color:var(--home-text);margin:9px 0 0}#manualAdvanced summary{font-weight:650}#manualAdvanced>button{margin-top:8px}#manualAdvancedHint:not([hidden]){display:block;margin:6px 0}#manualTask{min-height:42px}</style><style>html.manualInline.manualFullPrint #slotCountLabel:not([hidden]){display:block!important}</style><style>#easyHome .modeTiles button[data-mode=auto]{text-wrap:balance;overflow-wrap:anywhere}</style><style>#manualColourSwap{margin:10px 0;padding:8px 10px;border-radius:10px;background:var(--home-control)!important;color:var(--home-text)!important;border-color:var(--home-border)!important}#manualColourSwap .manualSwapRow,#manualSwapTitle{color:var(--home-text)!important}#manualColourSwap small{color:var(--home-muted)!important}#manualColourSwap[hidden]{display:none!important}#manualSwapTitle{cursor:pointer;font-weight:650}#manualSwapRows{display:grid;gap:4px;margin-top:5px}#manualColourSwap .manualSwapRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px;margin:2px 0;font-size:12px!important}#manualColourSwap .manualSwapRow span{display:flex;align-items:center;gap:4px;overflow-wrap:anywhere;min-width:0}#manualColourSwap i{display:inline-block;flex:0 0 12px;height:12px;border:1px solid #888;border-radius:3px}#manualColourSwap select{min-width:0;width:100%;font-size:12px!important;padding-inline:5px!important}#manualSwapStatus:empty{display:none}</style>
