@@ -1181,7 +1181,7 @@ function* renderSteps(){
   const hits=scope>=0?Array.from({length:source.width*source.height},(_,i)=>scopedColour(tiffSource,scope,
     Math.floor((i%source.width+.5)*tiffSource.w/source.width),Math.floor((Math.floor(i/source.width)+.5)*tiffSource.h/source.height),
     Number(el('pick').value),Number(el('tolerance').value),rangeRule)):null;
-  const shaded=chooseShadeProfile();
+  const shaded=chooseShadeProfile(),flatGround=shaded?null:flatGroundProfile();
   const map=shaded?new Uint8Array(0):hits|| (full?roleMap(original.data,sources,Number(el('tolerance').value),family==='Contrast',slotTolerance):range?Uint8Array.from({length:source.width*source.height},(_,i)=>{
     const x=Math.floor((i%source.width+.5)*rangeRule.w/source.width),y=Math.floor((Math.floor(i/source.width)+.5)*rangeRule.h/source.height);
     return original.data[4*i+3]&&rangeRule.inside(x,y)&&rangeRule.accepts(key(original.data,4*i))?1:0;
@@ -1230,7 +1230,9 @@ function* renderSteps(){
       let colour;if(smartPreview&&role>=0){const ck=pixel*32+role;if(previewCache.has(ck))colour=previewCache.get(ck);else{colour=smartTint(pixel,sources[role],target,role,sources,values);if(previewCache.size<262144)previewCache.set(ck,colour)}}else colour=role<0?monoShade(pixel,ramp):tint(pixel,full?sources[role]:sourceInk,target);
       img.data[i*4]=colour>>16;img.data[i*4+1]=(colour>>8)&255;img.data[i*4+2]=colour&255;
     }
+    applyFlatGroundAccents(img,flatGround,targets);
     const {canvas,code}=cards[j];canvas.width=source.width;canvas.height=source.height;
+    cards[j].flatGround=flatGround;
     canvas.getContext('2d').putImageData(img,0,0);
     cards[j].shaded=shaded;
     cards[j].shadeName=shaded?.warmFloral&&family==='Dark'?shadedDarkNames[j]:null;
@@ -1880,6 +1882,7 @@ async function saveSingleRaster(format){
  const shaded=cards[index].shaded;
  if(shaded)shadeRaster(img,shaded,cards[index].inks);
  else for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const k=key(d,i);if(mode!=='full'){const p=i/4,x=gated?Math.floor((p%canvas.width+.5)*source.width/canvas.width):0,y=gated?Math.floor((Math.floor(p/canvas.width)+.5)*source.height/canvas.height):0;if(rule?rule.inside(x,y)&&rule.accepts(k):(!connected||connected[y*source.width+x])&&Math.abs((k>>16)-(ink>>16))<=tol&&Math.abs((k>>8&255)-(ink>>8&255))<=tol&&Math.abs((k&255)-(ink&255))<=tol){const v=rule?rangeTint(k,ink,groundTarget):detailColour(k,ink,groundTarget);d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}continue}let v;if(cache.has(k))v=cache.get(k);else if(softBotanicalActive()){v=softBotanical(k,sources,values);if(cache.size<1048576)cache.set(k,v)}else{const role=smart?smartClassify(k,sources):classify?classify(k):nearestInk(k,sources,tol,slotTolerance),edge=smart&&role<0?smartEdgeMix(k,sources):null,target=values[role];v=edge?smartOutput(k,sources,values,edge):target==null?(role<0&&ramp?monoShade(k,ramp):k):smart?smartTint(k,sources[role],target,role,sources,values):contrast?rangeTint(k,sources[role],target):detailColour(k,sources[role],target);if(cache.size<1048576)cache.set(k,v)}d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255}
+ applyFlatGroundAccents(img,mode==='full'?cards[index].flatGround:null,cards[index].inks);
  g.putImageData(img,0,0);let blob=format==='tif'?new Blob(rasterTiffParts(img),{type:'image/tiff'}):await new Promise(resolve=>canvas.toBlob(resolve,format==='jpg'?'image/jpeg':'image/png',.98));if(!blob)throw Error('Image encoding failed');if(format==='png')blob=await png300(blob);
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(el('design').value.trim()||'Altaf')+'-M'+(index+1)+'.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);status.textContent='Export prepared: '+canvas.width+' × '+canvas.height+' px · M'+(index+1);
  }catch(e){status.textContent=e.message}
@@ -2016,6 +2019,7 @@ function drawHero(skipThumbnails=false){
       const c=role<0?monoShade(colour,ramp):smartRangeActive()?smartTint(colour,sources[role],values[role],role,sources,values):tint(colour,full?sources[role]:ink,values[role]);
       img.data[i]=c>>16;img.data[i+1]=(c>>8)&255;img.data[i+2]=c&255;
     }
+    applyFlatGroundAccents(img,full?card.flatGround:null,card.inks,xs,ys);
     right.getContext('2d').putImageData(img,0,0);
   }
   for(const canvas of [left,right])canvas.style.imageRendering=el('nativeZoomPixels').checked?'pixelated':'auto';
@@ -2341,6 +2345,102 @@ function botanicalRGB(L,a,b){
 /* Automatic shaded raster Full Print: soft colour families, not exact JPEG pixels. */
 let autoShadeArtwork=false;
 const autoShadeProfiles=new WeakMap();
+// Flat prints only: identical RGB can mean ground or a separate motif detail.
+const flatGroundCache=new WeakMap();
+function flatGroundIslands(img, ink){
+ const {data:d,width:w,height:h}=img,n=w*h;
+ const state=new Uint8Array(n),queue=new Int32Array(n);
+ let count=0,border=0;
+ const perimeter=2*(w+h)-4;
+ for(let p=0;p<n;p++){
+   const i=p*4,x=p%w,y=(p/w)|0;
+   if(d[i+3]!==255)return null;
+   if(key(d,i)===ink){
+     state[p]=1;count++;
+     if(!x||x===w-1||!y||y===h-1)border++;
+   }
+ }
+ if(count<n*.22||border<perimeter*.75)return null;
+ const islands=[];
+ for(let start=0;start<n;start++){
+   if(state[start]!==1)continue;
+   let head=0,tail=1,touches=false,boundary=0;
+   const neighbours=new Map();
+   state[start]=2;queue[0]=start;
+   const visit=q=>{
+     if(state[q]===1){state[q]=2;queue[tail++]=q;}
+     else if(!state[q]){
+       const c=key(d,q*4);boundary++;neighbours.set(c,(neighbours.get(c)||0)+1);
+     }
+   };
+   while(head<tail){
+     const p=queue[head++],x=p%w,y=(p/w)|0;
+     if(!x||x===w-1||!y||y===h-1)touches=true;
+     if(x)visit(p-1);
+     if(x+1<w)visit(p+1);
+     if(y)visit(p-w);
+     if(y+1<h)visit(p+w);
+   }
+   if(touches||tail<Math.max(8,n/90000)||tail>n*.08)continue;
+   const surround=[...neighbours].sort((a,b)=>b[1]-a[1]).slice(0,2);
+   if(surround.length&&(surround[0][1]+(surround[1]?.[1]||0))>=boundary*.9){
+     islands.push({surround:surround.map(c=>c[0]),pixels:queue.slice(0,tail)});
+     if(islands.length>512)return null;
+   }
+ }
+ return islands.length?{w,h,ink,islands}:null;
+}
+function flatGroundProfile(){
+ if(!autoShadeArtwork||!originalPhoto||originalPhoto===floralMaster||tiffSource||
+    el('simpleMode')?.value!=='auto'||el('method').value!=='full'||counts.size<3||counts.size>32||
+    originalPhoto.naturalWidth*originalPhoto.naturalHeight>12000000)return null;
+ const ink=detectedHomeColours[0];
+ if(ink==null||ink!==sources[0])return null;
+ if(flatGroundCache.has(original))return flatGroundCache.get(original);
+ const probe=flatGroundIslands(original,ink);
+ let profile=probe;
+ if(probe&&(originalPhoto.naturalWidth!==probe.w||originalPhoto.naturalHeight!==probe.h)){
+   const cv=document.createElement('canvas');cv.width=originalPhoto.naturalWidth;cv.height=originalPhoto.naturalHeight;
+   const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.drawImage(originalPhoto,0,0);
+   profile=flatGroundIslands(ctx.getImageData(0,0,cv.width,cv.height),ink);
+ }
+ if(profile){
+   // At fit/zoom and export the same native-resolution decision is sampled.
+   profile.indices=new Uint16Array(profile.w*profile.h);
+   profile.islands.forEach((island,i)=>{
+     for(const p of island.pixels)profile.indices[p]=i+1;
+     delete island.pixels;
+   });
+ }
+ flatGroundCache.set(original,profile);return profile;
+}
+function applyFlatGroundAccents(img,profile,inks,xs,ys){
+ if(!profile||el('simpleMode')?.value!=='auto'||!autoShadeArtwork||el('lock0').checked)return;
+ const values=inks.map(c=>parseInt(c.slice(1),16));
+ const accents=profile.islands.map(({surround})=>{
+   const roles=surround.map(c=>sources.indexOf(c));
+   if(roles.some(role=>role<1))return null;
+   // Use an existing coordinating accent with contrast against its immediate surround.
+   let best=null,gap=0;
+   for(let j=1;j<Math.min(5,values.length);j++){
+     if(roles.includes(j)||el('lock'+j).checked||values[j]===values[0])continue;
+     const contrast=Math.min(...roles.map(role=>distance(values[j],values[role])));
+     if(contrast>gap){gap=contrast;best=values[j];}
+   }
+   return gap>=24?best:null;
+ });
+ const {data:d,width:w,height:h}=img,{indices}=profile;
+ for(let y=0;y<h;y++){
+   const yy=ys?ys[y]:Math.floor((y+.5)*profile.h/h);
+   for(let x=0;x<w;x++){
+     const xx=xs?xs[x]:Math.floor((x+.5)*profile.w/w),id=indices[yy*profile.w+xx];
+     if(!id)continue;
+     const v=accents[id-1];
+     if(v!=null){const i=4*(y*w+x);d[i]=v>>16;d[i+1]=v>>8&255;d[i+2]=v&255;}
+   }
+ }
+}
+
 const shadedDarkNames=[
  'Midnight Navy / Dusty Coral','Wine / Antique Blush','Bottle Green / Apricot','Royal Plum / Old Rose',
  'Espresso / Terracotta','Deep Teal / Lavender','Charcoal / Rosewood','Dark Olive / Saffron',
@@ -2608,7 +2708,7 @@ startWorkspace().catch(error=>{el('status').textContent='Preview startup error: 
 <script>
 (()=>{
  const guide=document.getElementById('studioGuide'),launch=document.getElementById('guideLaunch');
- const steps={"hi":[["Poora print: Automatic · Full Print","JPG/PNG upload karein. Automatic · Full Print select rakhein, Smart Auto ya Light, Dark, Bright, Earthy chunein, phir Generate 16 Matchings dabayein. Shaded Full Print ground aur phool-patti ki shades alag pakadta hai."],["Chune hue rang: Manual","Pick Colours (1–16) mein ginti chunein. Har Pick Colour row se original design par rang tap karein. Ek rang ki halki-gahri shades ke liye Color Range + Auto Tolerance use karein. Sirf exact shade ke liye Exact Colour only on karein."],["Matching download karein","M1–M16 mein se matching chunein. Preview ke upar Download M… PNG ya TIFF dabayein. JPG ya 16-matchings sheet ke liye More formats kholein. Compare slider kholna zaroori nahi hai."],["Compare aur 16 previews","Original, Matching aur Compare se result dekhein. Next/Previous ya neeche ki thumbnail row se M1–M16 dekhein. Fit all 16 saari matchings ek saath dikhata hai."],["Advanced: Full Print aur TIFF layers","Manual → Advanced controls mein Manual Full Print, original TIFF layers aur Multi-Layer Smart Color Range milte hain. JPG/PNG mein Photoshop layers nahi hoti. Layered TIFF export ko Photoshop CS6 mein check karein."],["Advanced: My Colourways aur backup","Sidebar → My Colourways se collections save karein. Browser data clear hone par saves ja sakte hain. Backup JSON rakhein aur Restore JSON se wapas laayein."],["Settings: Offline copy","Sidebar → Settings → Save Offline Copy (HTML) wahi version save karta hai jo abhi khula hai. Saved HTML Chrome mein kholein. Theme aur Full Screen bhi Settings mein hain."]],"en":[["Whole print: Automatic · Full Print","Upload a JPG or PNG. Choose Automatic · Full Print, then Smart Auto, Light, Dark, Bright or Earthy. Click Generate 16 Matchings. Shaded Full Print handles ground and motif shades separately."],["Selected colours: Manual","Use Pick Colours (1–16), set the count and sample the original using each Pick Colour row. Use Color Range with Auto Tolerance for shades of one colour. Turn on Exact Colour only to match one exact shade."],["Download a matching","Select M1–M16 and use Download M… PNG or TIFF above the preview. Use More formats for JPG or a sheet of all 16. You do not need the Compare slider."],["Compare and browse previews","Use Original, Matching or Compare. Browse with Next/Previous or the thumbnail row. Fit all 16 shows the complete sheet."],["Advanced: Full Print and TIFF layers","Manual → Advanced controls contains Manual Full Print, original TIFF layers and Multi-Layer Smart Color Range. JPG/PNG files do not contain Photoshop layers. Check layered TIFF exports in Photoshop CS6."],["Advanced: My Colourways and backup","Open My Colourways in the sidebar. Keep a Backup JSON before clearing browser data, and use Restore JSON when needed."],["Settings: Offline copy","Sidebar → Settings → Save Offline Copy (HTML) saves the version currently open. Open the HTML in Chrome. Settings also contains Theme and Full Screen."]]};
+ const steps={"hi":[["Poora print: Automatic · Full Print","JPG/PNG upload karein. Automatic · Full Print select rakhein, Smart Auto ya Light, Dark, Bright, Earthy chunein, phir Generate 16 Matchings dabayein. Shaded Full Print ground aur phool-patti ki shades alag pakadta hai. Solid print mein alag, chaaron taraf se ghira motif detail ground jaisa ho toh alag accent mil sakta hai. Sirf ground badalne ke liye Manual use karein."],["Chune hue rang: Manual","Pick Colours (1–16) mein ginti chunein. Har Pick Colour row se original design par rang tap karein. Ek rang ki halki-gahri shades ke liye Color Range + Auto Tolerance use karein. Sirf exact shade ke liye Exact Colour only on karein."],["Matching download karein","M1–M16 mein se matching chunein. Preview ke upar Download M… PNG ya TIFF dabayein. JPG ya 16-matchings sheet ke liye More formats kholein. Compare slider kholna zaroori nahi hai."],["Compare aur 16 previews","Original, Matching aur Compare se result dekhein. Next/Previous ya neeche ki thumbnail row se M1–M16 dekhein. Fit all 16 saari matchings ek saath dikhata hai."],["Advanced: Full Print aur TIFF layers","Manual → Advanced controls mein Manual Full Print, original TIFF layers aur Multi-Layer Smart Color Range milte hain. JPG/PNG mein Photoshop layers nahi hoti. Layered TIFF export ko Photoshop CS6 mein check karein."],["Advanced: My Colourways aur backup","Sidebar → My Colourways se collections save karein. Browser data clear hone par saves ja sakte hain. Backup JSON rakhein aur Restore JSON se wapas laayein."],["Settings: Offline copy","Sidebar → Settings → Save Offline Copy (HTML) wahi version save karta hai jo abhi khula hai. Saved HTML Chrome mein kholein. Theme aur Full Screen bhi Settings mein hain."]],"en":[["Whole print: Automatic · Full Print","Upload a JPG or PNG. Choose Automatic · Full Print, then Smart Auto, Light, Dark, Bright or Earthy. Click Generate 16 Matchings. Shaded Full Print handles ground and motif shades separately. Fully enclosed details in flat prints may get a separate accent even when they share the ground colour. Use Manual for ground-only changes."],["Selected colours: Manual","Use Pick Colours (1–16), set the count and sample the original using each Pick Colour row. Use Color Range with Auto Tolerance for shades of one colour. Turn on Exact Colour only to match one exact shade."],["Download a matching","Select M1–M16 and use Download M… PNG or TIFF above the preview. Use More formats for JPG or a sheet of all 16. You do not need the Compare slider."],["Compare and browse previews","Use Original, Matching or Compare. Browse with Next/Previous or the thumbnail row. Fit all 16 shows the complete sheet."],["Advanced: Full Print and TIFF layers","Manual → Advanced controls contains Manual Full Print, original TIFF layers and Multi-Layer Smart Color Range. JPG/PNG files do not contain Photoshop layers. Check layered TIFF exports in Photoshop CS6."],["Advanced: My Colourways and backup","Open My Colourways in the sidebar. Keep a Backup JSON before clearing browser data, and use Restore JSON when needed."],["Settings: Offline copy","Sidebar → Settings → Save Offline Copy (HTML) saves the version currently open. Open the HTML in Chrome. Settings also contains Theme and Full Screen."]]};
  let index=0,previousFocus=null;const get=id=>document.getElementById(id);
  const spot=get('guideSpotlight');const targets=['homeGenerate','manualTask','previewDownload','prevMatching','manualAdvanced','customColourPanel','altafSideOpen'];
  function spotlight(){const target=get(targets[index]);if(!target||guide.hidden){spot.hidden=true;return}const rect=target.getBoundingClientRect();if(rect.width<1||rect.height<1||rect.bottom<0||rect.top>innerHeight){spot.hidden=true;return}spot.hidden=false;spot.style.left=Math.max(0,rect.left-3)+'px';spot.style.top=Math.max(0,rect.top-3)+'px';spot.style.width=rect.width+6+'px';spot.style.height=rect.height+6+'px'}
