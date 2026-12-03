@@ -2378,7 +2378,8 @@ function flatGroundIslands(img, ink, outlineInks=[]){
      if(!x||x===w-1||!y||y===h-1)border++;
    }
  }
- if(count<n*.22||border<perimeter*(outlineInks.length?.5:.75))return null;
+ // An all-sides ground component is stronger evidence than an unusually bare border.
+ if(count<n*.22||border<perimeter*.5)return null;
  const islands=[];let mainGround=false;
  for(let start=0;start<n;start++){
    if(state[start]!==1)continue;
@@ -2407,7 +2408,7 @@ function flatGroundIslands(img, ink, outlineInks=[]){
      if(islands.length>512)return null;
    }
  }
- if(!islands.length||(outlineInks.length&&!mainGround))return null;
+ if(!islands.length||!mainGround)return null;
  const indices=new Uint16Array(n),fringe=outlineInks.length?new Uint8Array(n):null;
  islands.forEach((a,i)=>{for(const p of a.pixels)indices[p]=i+1;});
  if(fringe){
