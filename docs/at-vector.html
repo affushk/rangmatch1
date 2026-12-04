@@ -809,33 +809,38 @@ const oldRender=render;render=function(){const task=oldRender();$('dimensions').
   pane.querySelector('.liveOutline')?.remove();
   const svg=document.importNode(doc.documentElement,true);svg.classList.add('liveOutline');svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.removeAttribute('width');svg.removeAttribute('height');for(const el of svg.querySelectorAll('path')){el.setAttribute('fill','none');el.setAttribute('stroke','#26e5ed');el.setAttribute('stroke-width',String(.85/z));el.setAttribute('vector-effect','non-scaling-stroke');el.setAttribute('stroke-linejoin','round');el.setAttribute('stroke-linecap','round')}for(const el of svg.querySelectorAll('rect,circle,ellipse,polygon,polyline'))el.setAttribute('fill','none');pane.append(svg);transform()};const noticeObserver=new MutationObserver(()=>{if(!demo)$('demoNotice').hidden=true});noticeObserver.observe($('original'),{attributes:true,attributeFilter:['src']});</script></html><script>(()=>{const base='https://raw.githubusercontent.com/affushk/rangmatch1/at-vector-ai/docs/';for(const [id,name] of [['latestHTML','at-vector.html'],['latestEngine','at-vector-engine.js']])document.getElementById(id).onclick=async()=>{const status=document.getElementById('sourceStatus');try{status.textContent='Fetching latest source…';const r=await fetch(base+name+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status.textContent='Latest source fetched.'}catch(e){status.textContent='Download failed: '+e.message}}})();</script><script>(()=>{document.getElementById('completeHTML').onclick=async()=>{const status=document.getElementById('sourceStatus');try{status.textContent='Preparing complete website…';if(!/^https?:$/.test(location.protocol))throw Error('Open the website link to save another copy.');const base=new URL('./',location.href).href,stamp='?t='+Date.now();const responses=await Promise.all([fetch(base+'at-vector.html'+stamp,{cache:'no-store'}),fetch(base+'at-vector-engine.js'+stamp,{cache:'no-store'})]);if(responses.some(r=>!r.ok))throw Error('Source unavailable');let [html,engine]=await Promise.all(responses.map(r=>r.text()));const close='</scr'+'ipt>';const external='<script src="at-vector-engine.js">'+close;const embedded='<script>globalThis.VECTRYZ_ENGINE_SOURCE='+JSON.stringify(engine).replace(/</g,'\\u003c')+';'+engine+close;if(!html.includes(external))throw Error('Engine script not found');html=html.replace(external,()=>embedded);const u=URL.createObjectURL(new Blob([html],{type:'text/html'})),a=document.createElement('a');a.href=u;a.download='VECTRYZ-Complete.html';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status.textContent='Complete website prepared.'}catch(e){status.textContent=e.message}}})();</script>
 <style>
-#downloadSheet{box-sizing:border-box;margin:auto;padding:0;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;color:#eaf4ff;background:#121e2d;border:1px solid #3d536d;border-radius:22px;box-shadow:0 24px 80px #0008}
-#downloadSheet::backdrop{background:#050b14bf}
-#downloadSheet .sheetBody{padding:20px}
-#downloadSheet .sheetHead{display:flex;align-items:center;gap:13px;margin:0 0 17px}
-#downloadSheet .sheetHead img{width:59px;height:69px;object-fit:contain;background:#283748;border-radius:10px}
+html #downloadSheet{box-sizing:border-box;inset:0;margin:0;padding:0;width:100%;height:100dvh;max-width:none;max-height:none;overflow:auto;color:#ebf4ff;background:#101a27;border:0;border-radius:0;box-shadow:none;overscroll-behavior:contain}
+#downloadSheet::backdrop{background:#101a27}
+#downloadSheet .downloadNav{padding:14px clamp(16px,4vw,40px);background:#142337;border-bottom:1px solid #3d5168;display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:2}
+#downloadSheet .downloadNav strong{font-size:17px;letter-spacing:.08em;color:#fee8ac}
+#downloadSheetClose{width:auto;min-height:39px;padding:5px 12px;border-radius:10px}
+#downloadSheet .sheetBody{padding:clamp(18px,4vw,32px);max-width:620px;margin:24px auto}
+#downloadSheet .sheetHead{display:flex;align-items:center;gap:16px;margin:0 0 29px;padding:16px;background:#1a2a3b;border:1px solid #435973;border-radius:16px}
+#downloadSheet .sheetHead img{width:68px;height:84px;object-fit:contain;background:#293b50;border-radius:10px}
 #downloadSheet .heading{min-width:0;flex:1}
-#downloadSheet .heading h2{font-size:22px;margin:0 0 5px}
-#downloadSheet .heading p{margin:0;font-size:13px;color:#b9cce2;overflow-wrap:anywhere}
-#downloadSheetClose{width:39px;min-width:39px;height:39px;padding:0}
-#downloadFormats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 12px}
-#downloadFormats button{min-height:56px;padding:7px 4px;color:#eaf4ff;background:#1e3045;border:1px solid #586d87;border-radius:12px;font-weight:700}
+#downloadSheet .heading h2{font-size:24px;margin:0 0 5px}
+#downloadSheet .heading p{margin:0;font-size:14px;color:#b9cce2;overflow-wrap:anywhere}
+#downloadFormats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:11px 0 16px}
+#downloadFormats button{min-height:63px;padding:7px 4px;color:#eaf4ff;background:#1e3045;border:1px solid #586d87;border-radius:12px;font-weight:700}
 #downloadFormats button[aria-pressed=true]{border-color:#96b6ff;background:#304dc1}
 #downloadFormats small{display:block;font-weight:400;font-size:11px;margin-top:3px;color:#d2ddef}
-#downloadConfirm{width:100%;min-height:46px;margin:10px 0 0;background:#4169ea;color:#fff;border-radius:12px;font-size:15px}
+#downloadConfirm{min-height:49px;width:100%;margin:11px 0 0;background:#4169ea;color:#fff;border-radius:12px;font-size:16px;font-weight:700}
 #downloadSizeRow{margin:0 0 4px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 #downloadSizeRow[hidden]{display:none}
-#downloadSize{width:auto}#downloadSheetStatus{margin:10px 0 0;font-size:12px;color:#c8d8ec;min-height:1em}
-html[data-theme=light] #downloadSheet{background:#f8fbff;color:#142336;border-color:#a7b9d2}
+#downloadSize{width:auto}#downloadSheetStatus{margin:10px 0 0;font-size:13px;color:#c8d8ec;min-height:1em}
+html[data-theme=light] #downloadSheet{background:#f3f7fc;color:#142336}
+html[data-theme=light] #downloadSheet .downloadNav{background:#e3ebf5;border-color:#9bb2ce}
+html[data-theme=light] #downloadSheet .downloadNav strong{color:#333b12}
+html[data-theme=light] #downloadSheet .sheetHead{background:#edf3fa;border-color:#a8bad3}
 html[data-theme=light] #downloadSheet .heading p,html[data-theme=light] #downloadSheetStatus{color:#374b64}
-@media(max-width:520px){#downloadSheet{margin:auto auto 0;width:100%;max-width:100%;max-height:90dvh;border-radius:22px 22px 0 0}#downloadSheet .sheetBody{padding:16px}}
+@media(max-width:520px){#downloadSheet .sheetBody{margin:5px auto;padding:17px}}
 </style>
 <dialog id="downloadSheet" aria-labelledby="downloadHeading">
+ <nav class="downloadNav" aria-label="Download navigation"><button type="button" id="downloadSheetClose">← Back to design</button><strong>VECTRYZ</strong></nav>
  <div class="sheetBody">
   <header class="sheetHead">
    <img id="downloadThumb" alt="Vector design preview">
    <div class="heading"><h2 id="downloadHeading">Download design</h2><p id="downloadName"></p><p id="downloadDimensions"></p></div>
-   <button type="button" id="downloadSheetClose" aria-label="Close download">✕</button>
   </header>
   <strong>File format</strong>
   <div id="downloadFormats" role="group" aria-label="File format">
