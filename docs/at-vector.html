@@ -867,6 +867,17 @@ html[data-theme=light] #downloadSheet .heading p,html[data-theme=light] #downloa
 html[data-theme=light] #downloadSheet .downloadBrand{color:#624615;border-color:#c3ccdb}
 html[data-theme=light] #downloadSheet .downloadBrand svg{color:#88601e}
 @media(max-width:520px){#downloadSheet .sheetBody{margin:7px auto;padding:15px}#downloadSheet .sheetHead{margin-bottom:12px}#downloadSheet .downloadFormatLabel{margin-top:18px}#downloadFormats{margin-bottom:10px}#downloadSheet .downloadBrand{margin-top:11px;padding-top:10px}}
+/* Fill the download viewport without hiding any controls on shorter displays. */
+html #downloadSheet[open]{display:flex;flex-direction:column}
+#downloadSheet .downloadNav{flex:none}
+#downloadSheet .sheetBody{display:flex;flex:1 0 auto;flex-direction:column;min-height:0;margin-block:clamp(7px,1.6vh,17px)}
+#downloadSheet #downloadFormats{flex:1 0 auto;grid-auto-rows:minmax(108px,1fr)}
+#downloadSheet #downloadFormats button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+#downloadSheet #downloadConfirm{flex:none;width:100%}
+#downloadSheet .sheetHead,#downloadSheet .downloadBrand,#downloadSheet #downloadSizeRow{flex:none}
+@media(min-width:761px){#downloadSheet .sheetBody{max-width:740px;width:min(740px,calc(100% - 32px))}}
+@media(min-height:760px){#downloadSheet .sheetHead img{width:79px;height:102px}#downloadSheet #downloadFormats .fileArtIcon{width:46px;height:53px}}
+@media(max-height:660px){#downloadSheet .sheetBody{margin-block:7px}#downloadSheet #downloadFormats{grid-auto-rows:minmax(94px,1fr)}#downloadSheet #downloadFormats button{min-height:94px}}
 </style>
 <dialog id="downloadSheet" aria-labelledby="downloadHeading">
  <nav class="downloadNav" aria-label="Download navigation"><button type="button" id="downloadSheetClose">← Back to design</button><strong>VECTRYZ</strong></nav>
