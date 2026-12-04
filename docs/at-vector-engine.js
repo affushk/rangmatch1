@@ -2,6 +2,59 @@
 if(auto){const bins=new Map();for(const [k,n] of sorted){let [r,g,b]=rgb(k),id=(r>>4)*256+(g>>4)*16+(b>>4),v=bins.get(id)||[0,0,0,0];v[0]+=n;v[1]+=r*n;v[2]+=g*n;v[3]+=b*n;bins.set(id,v)}const candidates=[...bins.values()].filter(v=>v[0]>=Math.max(8,w*h*.000025)).map(v=>[(Math.round(v[1]/v[0])<<16)|(Math.round(v[2]/v[0])<<8)|Math.round(v[3]/v[0]),v[0]]).sort((a,b)=>b[1]-a[1]);for(const [k,n] of candidates){if(palette.length>=16)break;if(palette.some(p=>dist(k,p)<2400))continue;let mixed=false;const V=rgb(k);for(let a=0;a<palette.length;a++)for(let b=a+1;b<palette.length;b++){const A=rgb(palette[a]),B=rgb(palette[b]),D=B.map((v,j)=>v-A[j]),den=D.reduce((z,v)=>z+v*v,0);if(!den)continue;const t=D.reduce((z,v,j)=>z+v*(V[j]-A[j]),0)/den;if(t>.08&&t<.92&&D.reduce((z,v,j)=>z+(V[j]-A[j]-t*v)**2,0)<120&&n<w*h*.001)mixed=true}if(!mixed)palette.push(k)}}else{while(palette.length<levels&&palette.length<sorted.length){let best=-1,key;for(const [k,n] of sorted){const d=Math.min(...palette.map(p=>dist(k,p)));const score=d*Math.pow(n,.30);if(score>best){best=score;key=k}}if(best<=0)break;palette.push(key)}}
 // Reject boundary-only palette shades, retaining colors with coherent interior evidence.
 if(auto&&palette.length>2){const core=new Uint32Array(palette.length),total=new Uint32Array(palette.length),cache=new Map(),nearest=new Int16Array(w*h);nearest.fill(-1);for(let i=0;i<nearest.length;i++){let p=i*4;if(data[p+3]<128)continue;let key=(data[p]<<16)|(data[p+1]<<8)|data[p+2],k=cache.get(key);if(k===undefined){let d=Infinity;k=0;for(let j=0;j<palette.length;j++){let e=dist(key,palette[j]);if(e<d){d=e;k=j}}cache.set(key,k)}nearest[i]=k;total[k]++}for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let i=y*w+x,k=nearest[i];if(k<0)continue;if(nearest[i-1]===k&&nearest[i+1]===k&&nearest[i-w]===k&&nearest[i+w]===k)core[k]++}for(let k=palette.length-1;k>=1;k--){if(core[k]>=Math.max(3,total[k]*.055))continue;let V=rgb(palette[k]),mixed=false;for(let a=0;a<palette.length;a++)for(let b=a+1;b<palette.length;b++){if(a===k||b===k||!core[a]||!core[b])continue;let A=rgb(palette[a]),B=rgb(palette[b]),D=B.map((v,j)=>v-A[j]),den=dot3(D,D);if(!den)continue;let R=V.map((v,j)=>v-A[j]),t=dot3(R,D)/den;if(t>.06&&t<.94&&R.reduce((z,v,j)=>z+(v-t*D[j])**2,0)<500)mixed=true}if(mixed)palette.splice(k,1),core.copyWithin(k,k+1),total.copyWithin(k,k+1)}}
+// JPEG-only: ignore unsupported fringe swatches without merging continuous ink strokes.
+if(auto&&arguments[5]?.jpeg&&palette.length>2){
+  const size=w*h,len=palette.length,assigned=new Int16Array(size),near=new Uint8Array(size),cache=new Map();
+  const total=new Uint32Array(len),core=new Uint32Array(len),deep=new Uint32Array(len),
+    solid=new Uint32Array(len),ridge=new Uint32Array(len),largest=new Uint32Array(len);
+  assigned.fill(-1);
+  for(let i=0;i<size;i++){
+    let p=i*4;if(data[p+3]<128)continue;
+    const key=(data[p]<<16)|(data[p+1]<<8)|data[p+2];
+    let v=cache.get(key);
+    if(v===undefined){
+      let best=0,score=Infinity;
+      for(let j=0;j<len;j++){const d=dist(key,palette[j]);if(d<score){score=d;best=j}}
+      v=best|(score<=600?32:0);cache.set(key,v);
+    }
+    const k=v&31;assigned[i]=k;near[i]=v>>5;total[k]++;
+  }
+  const dir=[[1,0,0,1],[0,1,1,0],[1,1,1,-1],[1,-1,1,1]];
+  for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+    const i=y*w+x,k=assigned[i];if(k<0)continue;
+    if(assigned[i-1]===k&&assigned[i+1]===k&&assigned[i-w]===k&&assigned[i+w]===k){
+      core[k]++;solid[k]+=near[i];
+      if(assigned[i-2]===k&&assigned[i+2]===k&&assigned[i-2*w]===k&&assigned[i+2*w]===k)deep[k]++;
+    }
+    for(const [dx,dy,sx,sy] of dir){
+      const a=dy*w+dx,b=sy*w+sx;
+      if(assigned[i-a]!==k||assigned[i+a]!==k)continue;
+      const flank=assigned[i-2*b];
+      if(flank<0||flank===k||assigned[i+2*b]!==flank)continue;
+      if(near[i]||near[i-a]||near[i+a]){ridge[k]++;break}
+    }
+  }
+  const seen=new Uint8Array(size),queue=new Int32Array(size);
+  for(let i=0;i<size;i++){
+    const k=assigned[i];if(k<0||seen[i])continue;
+    let end=1;queue[0]=i;seen[i]=1;
+    for(let j=0;j<end;j++){
+      const q=queue[j],x=q%w;
+      if(x>0&&assigned[q-1]===k&&!seen[q-1]){seen[q-1]=1;queue[end++]=q-1}
+      if(x<w-1&&assigned[q+1]===k&&!seen[q+1]){seen[q+1]=1;queue[end++]=q+1}
+      if(q>=w&&assigned[q-w]===k&&!seen[q-w]){seen[q-w]=1;queue[end++]=q-w}
+      if(q<size-w&&assigned[q+w]===k&&!seen[q+w]){seen[q+w]=1;queue[end++]=q+w}
+    }
+    largest[k]=Math.max(largest[k],end);
+  }
+  for(let k=len-1;k>=1&&palette.length>2;k--){
+    const n=total[k];
+    const dense=solid[k]>=Math.min(30,Math.max(3,n*.10))||deep[k]>=Math.max(6,n*.035);
+    const line=ridge[k]>=Math.max(5,n*.10)&&largest[k]>=Math.max(9,n*.19);
+    const textured=n>=size*.012&&core[k]>=n*.11;
+    if(!(dense||line||textured))palette.splice(k,1);
+  }
+}
 const lookup=new Map();for(const [k] of sorted){let best=palette[0],d=Infinity;for(const p of palette){const z=dist(k,p);if(z<d){d=z;best=p}}lookup.set(k,'#'+best.toString(16).padStart(6,'0'))}const groups=new Map(),labels=new Int16Array(w*h);labels.fill(-1);const hex=palette.map(k=>'#'+k.toString(16).padStart(6,'0')), ids=new Map(hex.map((c,i)=>[c,i]));for(let i=0;i<labels.length;i++){let p=i*4;if(data[p+3]>=128)labels[i]=ids.get(lookup.get((data[p]<<16)|(data[p+1]<<8)|data[p+2]))}// Resolve blended boundary pixels against locally supported source colors.
 // Preserve narrow connected regions: only correct isolated ambiguous pixels.
 const original=labels.slice();const counts=new Int32Array(palette.length);
@@ -18,6 +71,97 @@ for(let i=0;i<clean.length;i++){if(seen[i]||clean[i]<0)continue;let k=clean[i],q
 // Local two-color coverage recovery: retain thin source-supported strokes without global dilation.
 const local=labels.slice(), pc=palette.map(rgb);
 for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){let i=y*w+x,k=local[i];if(k<0)continue;let p=i*4;if(dist((data[p]<<16)|(data[p+1]<<8)|data[p+2],palette[k])<100)continue;let V=[data[p],data[p+1],data[p+2]],best=k,bestErr=Infinity;for(let a=0;a<pc.length;a++){if(a===k)continue;let count=0,opposite=false;for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){let A=local[i+dy*w+dx],B=local[i-dy*w-dx];count+=(A===a)+(B===a);if(A===a&&B===a)opposite=true}if(!opposite||count<2)continue;let D=pc[a].map((v,j)=>v-pc[k][j]),den=dot3(D,D);if(!den)continue;let R=V.map((v,j)=>v-pc[k][j]),t=dot3(R,D)/den;if(t<.38||t>.85)continue;let e=R.reduce((sum,v,j)=>sum+(v-t*D[j])**2,0);if(e<100&&e<bestErr){best=a;bestErr=e}}labels[i]=best}
+// Preserve faint, narrow ink strokes only where the source still shows a ridge.
+const weakInk=new Int16Array(labels.length);weakInk.fill(-1);
+const stable=labels.slice();
+const fineSource=Math.max(w,h)>=1000;
+const axes=[[1,0],[0,1],[1,1],[1,-1]];
+const pairModels=pc.map((A,b)=>pc.map((B,k)=>{
+  const D=B.map((v,j)=>v-A[j]),dd=dot3(D,D);
+  return b!==k&&dd>700&&dd<26000?{A,D,dd}:null;
+}));
+function inkAt(i,model){
+  const p=i*4;
+  if(data[p+3]<128)return [-1,Infinity];
+  const R=[data[p]-model.A[0],data[p+1]-model.A[1],data[p+2]-model.A[2]];
+  const t=dot3(R,model.D)/model.dd;
+  return [t,(R[0]-t*model.D[0])**2+(R[1]-t*model.D[1])**2+(R[2]-t*model.D[2])**2];
+}
+for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+  const i=y*w+x,b=stable[i],p=i*4;
+  if(b<=0||data[p+3]<128||dist((data[p]<<16)|(data[p+1]<<8)|data[p+2],palette[b])<(fineSource?50:76))continue;
+  // Search only near real traced ink; never expand into unrelated background or clear gaps.
+  let best=-1,error=Infinity;
+  for(let k=1;k<pc.length;k++){
+    if(k===b)continue;
+    const model=pairModels[b][k];if(!model)continue;
+    const [t,e]=inkAt(i,model);if(t<(fineSource?.105:.13)||t>.78||e>(fineSource?120:95)||e>=error)continue;
+    for(const [dx,dy] of axes){
+      const side=dy*w+dx;
+      if(stable[i-2*side]!==b||stable[i+2*side]!==b)continue;
+      if(Math.max(inkAt(i-2*side,model)[0],inkAt(i+2*side,model)[0])>t-(fineSource?.055:.09))continue;
+      if(Math.max(inkAt(i-side,model)[0],inkAt(i+side,model)[0])>t+(fineSource?.11:.06))continue;
+      const along=dx*w-dy;
+      const left=Math.max(inkAt(i-along,model)[0],inkAt(i-along-1,model)[0],inkAt(i-along+1,model)[0]);
+      const right=Math.max(inkAt(i+along,model)[0],inkAt(i+along-1,model)[0],inkAt(i+along+1,model)[0]);
+      if(Math.min(left,right)<(fineSource?.10:.12))continue;
+      best=k;error=e;break;
+    }
+  }
+  if(best>=0)weakInk[i]=best;
+}
+const depth=new Uint8Array(labels.length),queue=[];
+for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+  const i=y*w+x,k=weakInk[i];if(k<0)continue;
+  for(let dy=-1;dy<=1&&!depth[i];dy++)for(let dx=-1;dx<=1;dx++){
+    if((dx||dy)&&stable[i+dy*w+dx]===k){depth[i]=1;queue.push(i);break;}
+  }
+}
+for(let j=0;j<queue.length;j++){
+  const i=queue[j],k=weakInk[i];labels[i]=k;
+  if(depth[i]>=(fineSource?26:20))continue;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const q=i+dy*w+dx;
+    if((dx||dy)&&!depth[q]&&weakInk[q]===k&&stable[q]===stable[i]){
+      depth[q]=depth[i]+1;queue.push(q);
+    }
+  }
+}
+// Clean single-pixel kinks at shared colour boundaries. Leave transparent edges,
+ // strong source colours and continuous one-pixel lines alone.
+const finishing=labels.slice(), neighCount=new Uint8Array(palette.length);
+for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+  const i=y*w+x,b=finishing[i];if(b<=0||weakInk[i]>=0)continue;
+  const p=i*4,key=(data[p]<<16)|(data[p+1]<<8)|data[p+2],originalError=dist(key,palette[b]);
+  if(originalError<160)continue;
+  const ring=[i-w-1,i-w,i-w+1,i+1,i+w+1,i+w,i+w-1,i-1];
+  if(ring.some(q=>finishing[q]<=0))continue;
+  neighCount.fill(0);
+  for(const q of ring)neighCount[finishing[q]]++;
+  if(neighCount[b]>3)continue;
+  let keep=false;
+  // Two runs of the original ink indicate a thin connection, not a kink.
+  let runs=0;
+  for(let j=0;j<8;j++)if(finishing[ring[j]]===b&&finishing[ring[(j+7)&7]]!==b)runs++;
+  if(runs>1)continue;
+  for(let j=0;j<4;j++)if(finishing[ring[j]]===b&&finishing[ring[j+4]]===b)keep=true;
+  if(keep)continue;
+  for(let q=1;q<palette.length;q++){
+    if(q===b||neighCount[q]<5)continue;
+    const nextError=dist(key,palette[q]);
+    if(nextError>originalError*1.50+120){
+      // Smooth a compressed two-ink fringe only when the original pixel is itself
+      // a plausible mix, rather than erasing a sharply coloured mark.
+      if(fineSource)continue;
+      const model=pairModels[b][q];if(!model)continue;
+      const [t,error]=inkAt(i,model);
+      if(t<.28||t>.66||error>340)continue;
+    }
+    // Preserve a different ink's separation at multi-colour junctions.
+    if(neighCount[q]+neighCount[b]!==8)continue;
+    labels[i]=q;break;
+  }
+}
 function dot3(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
 // Shared subpixel vertices: use identical source-derived offsets on both sides of each interface.
 const stride=w+1, vertexCache=new Map();
