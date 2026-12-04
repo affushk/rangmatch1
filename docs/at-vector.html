@@ -350,7 +350,7 @@ function psdShapePlan(svg,W,H,vectorPathsOnly=false){
   function walk(el,fill,rule,matrix,edge){
     const tag=el.localName;
     if(!['svg','g','path'].includes(tag))throw Error('PSD needs a solid-path vector. Upload and vectorize your design first.');
-    const allowed=new Set(['xmlns','viewBox','width','height','fill','fill-rule','transform','stroke','version','id','d']);
+    const allowed=new Set(['xmlns','viewBox','width','height','fill','fill-rule','transform','stroke','version','id','d','shape-rendering']);
     for(const {name,value} of el.attributes){
       if(!allowed.has(name)&&!name.startsWith('data-'))throw Error('Unsupported PSD vector setting: '+name);
       if(name==='stroke'&&value!=='none')throw Error('PSD export does not support strokes');
