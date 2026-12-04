@@ -827,6 +827,27 @@ html #downloadSheet{box-sizing:border-box;inset:0;margin:0;padding:0;width:100%;
 #downloadConfirm{min-height:49px;width:100%;margin:11px 0 0;background:#4169ea;color:#fff;border-radius:12px;font-size:16px;font-weight:700}
 #downloadSizeRow{margin:0 0 4px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 #downloadSizeRow[hidden]{display:none}
+
+html #downloadSheet{background-color:#101a27;background-image:linear-gradient(90deg,#6e8ead1a 1px,transparent 1px),linear-gradient(#6e8ead1a 1px,transparent 1px);background-size:28px 28px}
+#downloadSheet .sheetBody{background:#152236;border:1px solid #334b68;border-radius:20px;margin:clamp(22px,5vh,54px) auto;width:min(660px,calc(100% - 28px));box-sizing:border-box;min-height:0;padding:clamp(15px,4vw,32px)}
+#downloadSheet .sheetHead{padding:0;margin:0 0 17px;background:transparent;border:0}
+#downloadSheet .sheetHead img{width:66px;height:86px;background:#faf2e2}
+#downloadSheet .heading h2{font-size:26px}
+#downloadSheet .downloadFormatLabel{display:block;margin:24px 0 8px}
+#downloadSheet #downloadConfirm{margin:9px 0 0;min-height:50px;background:#4268ee;box-shadow:0 8px 22px #1721677a}
+#downloadFormats{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#downloadFormats button{position:relative;grid-column:span 2;min-height:95px;background:#1b2a41}
+#downloadFormats button:nth-child(n+4){grid-column:span 3}
+#downloadFormats button[aria-pressed=true]{border:1px solid #81a3ff;background:#24385c;color:#b9cbff}
+#downloadFormats button[aria-pressed=true]::after{content:'✓';position:absolute;top:6px;right:6px;width:21px;height:21px;border-radius:50%;line-height:21px;background:#456aed;color:#fff;font-size:13px}
+#downloadFormats .formatIcon{width:25px;height:31px;margin:0 auto 5px;display:grid;place-items:center;background:#a6c8ff;color:#142c57;clip-path:polygon(0 0,67% 0,100% 25%,100% 100%,0 100%);font-size:8px;font-weight:800;border-radius:3px}
+#downloadFormats button:nth-child(2) .formatIcon{background:#b7aaff;color:#302261}
+#downloadFormats button:nth-child(3) .formatIcon{background:#8cddcb;color:#173e38}
+#downloadFormats button:nth-child(4) .formatIcon{background:#f0b67e;color:#4e2d09}
+#downloadFormats button:nth-child(5) .formatIcon{background:#8fcbfd;color:#173d63}
+html[data-theme=light] #downloadSheet .sheetBody{background:#f8fbff;border-color:#98adc9}
+html[data-theme=light] #downloadSheet .sheetHead{background:transparent;border:0}
+
 #downloadSize{width:auto}#downloadSheetStatus{margin:10px 0 0;font-size:13px;color:#c8d8ec;min-height:1em}
 html[data-theme=light] #downloadSheet{background:#f3f7fc;color:#142336}
 html[data-theme=light] #downloadSheet .downloadNav{background:#e3ebf5;border-color:#9bb2ce}
@@ -842,16 +863,16 @@ html[data-theme=light] #downloadSheet .heading p,html[data-theme=light] #downloa
    <img id="downloadThumb" alt="Vector design preview">
    <div class="heading"><h2 id="downloadHeading">Download design</h2><p id="downloadName"></p><p id="downloadDimensions"></p></div>
   </div>
-  <strong>File format</strong>
+  <button type="button" id="downloadConfirm">Download EPS</button>
+  <strong class="downloadFormatLabel">File format</strong>
   <div id="downloadFormats" role="group" aria-label="File format">
-   <button type="button" data-type="eps">EPS<small>Scalable vector</small></button>
-   <button type="button" data-type="png">PNG<small>Image</small></button>
-   <button type="button" data-type="save">SVG<small>Scalable vector</small></button>
-   <button type="button" data-type="tiff">TIFF<small>300 DPI image</small></button>
-   <button type="button" data-type="psd">PSD<small>Editable shapes</small></button>
+   <button type="button" data-type="eps"><span class="formatIcon" aria-hidden="true">EPS</span>EPS<small>Scalable vector</small></button>
+   <button type="button" data-type="png"><span class="formatIcon" aria-hidden="true">PNG</span>PNG<small>Image</small></button>
+   <button type="button" data-type="save"><span class="formatIcon" aria-hidden="true">SVG</span>SVG<small>Scalable vector</small></button>
+   <button type="button" data-type="tiff"><span class="formatIcon" aria-hidden="true">TIFF</span>TIFF<small>300 DPI image</small></button>
+   <button type="button" data-type="psd"><span class="formatIcon" aria-hidden="true">PSD</span>PSD<small>Editable shapes</small></button>
   </div>
   <label id="downloadSizeRow" hidden>Long edge <select id="downloadSize" aria-label="Raster export size"><option value="0">Original size</option><option value="3000">3000 px</option><option value="4500">4500 px</option><option value="6000">6000 px</option></select></label>
-  <button type="button" id="downloadConfirm">Download EPS</button>
   <p id="downloadSheetStatus" role="status" aria-live="polite"></p>
  </div>
 </dialog>
