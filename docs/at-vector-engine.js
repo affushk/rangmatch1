@@ -2,6 +2,59 @@
 if(auto){const bins=new Map();for(const [k,n] of sorted){let [r,g,b]=rgb(k),id=(r>>4)*256+(g>>4)*16+(b>>4),v=bins.get(id)||[0,0,0,0];v[0]+=n;v[1]+=r*n;v[2]+=g*n;v[3]+=b*n;bins.set(id,v)}const candidates=[...bins.values()].filter(v=>v[0]>=Math.max(8,w*h*.000025)).map(v=>[(Math.round(v[1]/v[0])<<16)|(Math.round(v[2]/v[0])<<8)|Math.round(v[3]/v[0]),v[0]]).sort((a,b)=>b[1]-a[1]);for(const [k,n] of candidates){if(palette.length>=16)break;if(palette.some(p=>dist(k,p)<2400))continue;let mixed=false;const V=rgb(k);for(let a=0;a<palette.length;a++)for(let b=a+1;b<palette.length;b++){const A=rgb(palette[a]),B=rgb(palette[b]),D=B.map((v,j)=>v-A[j]),den=D.reduce((z,v)=>z+v*v,0);if(!den)continue;const t=D.reduce((z,v,j)=>z+v*(V[j]-A[j]),0)/den;if(t>.08&&t<.92&&D.reduce((z,v,j)=>z+(V[j]-A[j]-t*v)**2,0)<120&&n<w*h*.001)mixed=true}if(!mixed)palette.push(k)}}else{while(palette.length<levels&&palette.length<sorted.length){let best=-1,key;for(const [k,n] of sorted){const d=Math.min(...palette.map(p=>dist(k,p)));const score=d*Math.pow(n,.30);if(score>best){best=score;key=k}}if(best<=0)break;palette.push(key)}}
 // Reject boundary-only palette shades, retaining colors with coherent interior evidence.
 if(auto&&palette.length>2){const core=new Uint32Array(palette.length),total=new Uint32Array(palette.length),cache=new Map(),nearest=new Int16Array(w*h);nearest.fill(-1);for(let i=0;i<nearest.length;i++){let p=i*4;if(data[p+3]<128)continue;let key=(data[p]<<16)|(data[p+1]<<8)|data[p+2],k=cache.get(key);if(k===undefined){let d=Infinity;k=0;for(let j=0;j<palette.length;j++){let e=dist(key,palette[j]);if(e<d){d=e;k=j}}cache.set(key,k)}nearest[i]=k;total[k]++}for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let i=y*w+x,k=nearest[i];if(k<0)continue;if(nearest[i-1]===k&&nearest[i+1]===k&&nearest[i-w]===k&&nearest[i+w]===k)core[k]++}for(let k=palette.length-1;k>=1;k--){if(core[k]>=Math.max(3,total[k]*.055))continue;let V=rgb(palette[k]),mixed=false;for(let a=0;a<palette.length;a++)for(let b=a+1;b<palette.length;b++){if(a===k||b===k||!core[a]||!core[b])continue;let A=rgb(palette[a]),B=rgb(palette[b]),D=B.map((v,j)=>v-A[j]),den=dot3(D,D);if(!den)continue;let R=V.map((v,j)=>v-A[j]),t=dot3(R,D)/den;if(t>.06&&t<.94&&R.reduce((z,v,j)=>z+(v-t*D[j])**2,0)<500)mixed=true}if(mixed)palette.splice(k,1),core.copyWithin(k,k+1),total.copyWithin(k,k+1)}}
+// JPEG-only: ignore unsupported fringe swatches without merging continuous ink strokes.
+if(auto&&arguments[5]?.jpeg&&palette.length>2){
+  const size=w*h,len=palette.length,assigned=new Int16Array(size),near=new Uint8Array(size),cache=new Map();
+  const total=new Uint32Array(len),core=new Uint32Array(len),deep=new Uint32Array(len),
+    solid=new Uint32Array(len),ridge=new Uint32Array(len),largest=new Uint32Array(len);
+  assigned.fill(-1);
+  for(let i=0;i<size;i++){
+    let p=i*4;if(data[p+3]<128)continue;
+    const key=(data[p]<<16)|(data[p+1]<<8)|data[p+2];
+    let v=cache.get(key);
+    if(v===undefined){
+      let best=0,score=Infinity;
+      for(let j=0;j<len;j++){const d=dist(key,palette[j]);if(d<score){score=d;best=j}}
+      v=best|(score<=600?32:0);cache.set(key,v);
+    }
+    const k=v&31;assigned[i]=k;near[i]=v>>5;total[k]++;
+  }
+  const dir=[[1,0,0,1],[0,1,1,0],[1,1,1,-1],[1,-1,1,1]];
+  for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+    const i=y*w+x,k=assigned[i];if(k<0)continue;
+    if(assigned[i-1]===k&&assigned[i+1]===k&&assigned[i-w]===k&&assigned[i+w]===k){
+      core[k]++;solid[k]+=near[i];
+      if(assigned[i-2]===k&&assigned[i+2]===k&&assigned[i-2*w]===k&&assigned[i+2*w]===k)deep[k]++;
+    }
+    for(const [dx,dy,sx,sy] of dir){
+      const a=dy*w+dx,b=sy*w+sx;
+      if(assigned[i-a]!==k||assigned[i+a]!==k)continue;
+      const flank=assigned[i-2*b];
+      if(flank<0||flank===k||assigned[i+2*b]!==flank)continue;
+      if(near[i]||near[i-a]||near[i+a]){ridge[k]++;break}
+    }
+  }
+  const seen=new Uint8Array(size),queue=new Int32Array(size);
+  for(let i=0;i<size;i++){
+    const k=assigned[i];if(k<0||seen[i])continue;
+    let end=1;queue[0]=i;seen[i]=1;
+    for(let j=0;j<end;j++){
+      const q=queue[j],x=q%w;
+      if(x>0&&assigned[q-1]===k&&!seen[q-1]){seen[q-1]=1;queue[end++]=q-1}
+      if(x<w-1&&assigned[q+1]===k&&!seen[q+1]){seen[q+1]=1;queue[end++]=q+1}
+      if(q>=w&&assigned[q-w]===k&&!seen[q-w]){seen[q-w]=1;queue[end++]=q-w}
+      if(q<size-w&&assigned[q+w]===k&&!seen[q+w]){seen[q+w]=1;queue[end++]=q+w}
+    }
+    largest[k]=Math.max(largest[k],end);
+  }
+  for(let k=len-1;k>=1&&palette.length>2;k--){
+    const n=total[k];
+    const dense=solid[k]>=Math.min(30,Math.max(3,n*.10))||deep[k]>=Math.max(6,n*.035);
+    const line=ridge[k]>=Math.max(5,n*.10)&&largest[k]>=Math.max(9,n*.19);
+    const textured=n>=size*.012&&core[k]>=n*.11;
+    if(!(dense||line||textured))palette.splice(k,1);
+  }
+}
 const lookup=new Map();for(const [k] of sorted){let best=palette[0],d=Infinity;for(const p of palette){const z=dist(k,p);if(z<d){d=z;best=p}}lookup.set(k,'#'+best.toString(16).padStart(6,'0'))}const groups=new Map(),labels=new Int16Array(w*h);labels.fill(-1);const hex=palette.map(k=>'#'+k.toString(16).padStart(6,'0')), ids=new Map(hex.map((c,i)=>[c,i]));for(let i=0;i<labels.length;i++){let p=i*4;if(data[p+3]>=128)labels[i]=ids.get(lookup.get((data[p]<<16)|(data[p+1]<<8)|data[p+2]))}// Resolve blended boundary pixels against locally supported source colors.
 // Preserve narrow connected regions: only correct isolated ambiguous pixels.
 const original=labels.slice();const counts=new Int32Array(palette.length);
