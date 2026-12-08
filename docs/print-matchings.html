@@ -3229,6 +3229,7 @@ html[data-studio-theme] #easyHome .uploadTile{border:2px dashed var(--home-muted
    layout.style.setProperty('--pc-workspace-height',Math.max(350,innerHeight-Math.max(0,y)-8)+'px');
  }
  function metaText(){
+  if(root.classList.contains('aoActive'))return;
   const w=tiffSource?.w||originalPhoto?.naturalWidth||source.width,h=tiffSource?.h||originalPhoto?.naturalHeight||source.height;
   const type=tiffSource?.layers?.length?tiffSource.layers.length+' TIFF layers':tiffSource?'Flat TIFF':'Flat artwork';
   const match=g('matchingPosition').textContent.trim();
@@ -3291,4 +3292,11 @@ html[data-studio-theme] #altafExportDialog button:focus-visible,html[data-studio
 </style></html>
 
 <!-- AT Designer Android rebuild: Premium Light -->
-<style>#altafSidebarSettings{padding:0;margin:5px 0;border:0;background:none;color:inherit}#altafSidebarSettings summary{padding:11px 14px;font-size:14px;font-weight:650}#altafSidebarSettings button{padding-inline-start:22px}#manualAdvanced{padding:10px;background:var(--home-control);border:1px solid var(--home-border);color:var(--home-text);margin:9px 0 0}#manualAdvanced summary{font-weight:650}#manualAdvanced>button{margin-top:8px}#manualAdvancedHint:not([hidden]){display:block;margin:6px 0}#manualTask{min-height:42px}</style><style>html.manualInline.manualFullPrint #slotCountLabel:not([hidden]){display:block!important}</style><style>#easyHome .modeTiles button[data-mode=auto]{text-wrap:balance;overflow-wrap:anywhere}</style>
+<style>#altafSidebarSettings{padding:0;margin:5px 0;border:0;background:none;color:inherit}#altafSidebarSettings summary{padding:11px 14px;font-size:14px;font-weight:650}#altafSidebarSettings button{padding-inline-start:22px}#manualAdvanced{padding:10px;background:var(--home-control);border:1px solid var(--home-border);color:var(--home-text);margin:9px 0 0}#manualAdvanced summary{font-weight:650}#manualAdvanced>button{margin-top:8px}#manualAdvancedHint:not([hidden]){display:block;margin:6px 0}#manualTask{min-height:42px}</style><style>html.manualInline.manualFullPrint #slotCountLabel:not([hidden]){display:block!important}</style><style>#easyHome .modeTiles button[data-mode=auto]{text-wrap:balance;overflow-wrap:anywhere}</style><style>#allOverEntry small{font-size:13px;opacity:.85}</style>
+<link rel="stylesheet" href="./ao-integrated.css?v=8">
+<script src="./ao-core.js"></script>
+<script src="./flower-palettes.js?v=4"></script>
+<script src="./ao-colourways.js?v=2"></script>
+<script src="./ao-layered.js?v=2"></script>
+<script src="./ao-png-batch.js?v=1"></script>
+<script src="./ao-integrated.js?v=10"></script>
